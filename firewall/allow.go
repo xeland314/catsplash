@@ -4,9 +4,9 @@ package firewall
 // It is idempotent: it removes existing rules before adding them to avoid duplicates.
 func (f *Firewall) AllowClient(mac, ip string) error {
 	// 1. Clean up existing rules to avoid duplicates
-	f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "ACCEPT")
-	f.exec.Execute("iptables", "-D", "FORWARD", "-o", f.iface, "-d", ip, "-j", "ACCEPT")
-	f.exec.Execute("iptables", "-t", "nat", "-D", "CATS_PREROUTING", "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "RETURN")
+	_, _ = f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "ACCEPT")
+	_, _ = f.exec.Execute("iptables", "-D", "FORWARD", "-o", f.iface, "-d", ip, "-j", "ACCEPT")
+	_, _ = f.exec.Execute("iptables", "-t", "nat", "-D", "CATS_PREROUTING", "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "RETURN")
 
 	// 2. Allow FORWARD upload traffic (from client)
 	if _, err := f.exec.Execute("iptables", "-I", "FORWARD", "1", "-i", f.iface, "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "ACCEPT"); err != nil {
@@ -15,14 +15,14 @@ func (f *Firewall) AllowClient(mac, ip string) error {
 
 	// 3. Allow FORWARD download traffic (to client)
 	if _, err := f.exec.Execute("iptables", "-I", "FORWARD", "1", "-o", f.iface, "-d", ip, "-j", "ACCEPT"); err != nil {
-		f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "ACCEPT")
+		_, _ = f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "ACCEPT")
 		return err
 	}
 
 	// 4. Bypass redirection in NAT table
 	if _, err := f.exec.Execute("iptables", "-t", "nat", "-I", "CATS_PREROUTING", "1", "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "RETURN"); err != nil {
-		f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "ACCEPT")
-		f.exec.Execute("iptables", "-D", "FORWARD", "-o", f.iface, "-d", ip, "-j", "ACCEPT")
+		_, _ = f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "ACCEPT")
+		_, _ = f.exec.Execute("iptables", "-D", "FORWARD", "-o", f.iface, "-d", ip, "-j", "ACCEPT")
 		return err
 	}
 

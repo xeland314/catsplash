@@ -18,7 +18,8 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	formNonce := r.FormValue("nonce")
 
 	if err != nil {
-		log.Printf("Auth failed: missing cookie 'catsplash_nonce' for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // #nosec G706 -- input is SHA-256 hashed
+		// #nosec G706
+	log.Printf("Auth failed: missing cookie 'catsplash_nonce' for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // lopdp:ignore
 		if logErr := s.db.LogAuditEvent(state.AuditAuthDenied, "unknown", getIPFromRemoteAddr(r.RemoteAddr), "missing_cookie"); logErr != nil {
 			log.Printf("Failed to log audit event: %v", logErr)
 		}
@@ -27,7 +28,8 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if cookie.Value != formNonce {
-		log.Printf("Auth failed: nonce mismatch for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // #nosec G706 -- input is SHA-256 hashed
+		// #nosec G706
+	log.Printf("Auth failed: nonce mismatch for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // lopdp:ignore
 		if logErr := s.db.LogAuditEvent(state.AuditAuthDenied, "unknown", getIPFromRemoteAddr(r.RemoteAddr), "nonce_mismatch"); logErr != nil {
 			log.Printf("Failed to log audit event: %v", logErr)
 		}
@@ -38,7 +40,8 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	// Validate consent
 	consent := r.FormValue("consent") == "true"
 	if !consent {
-		log.Printf("Auth failed: no consent for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // #nosec G706 -- input is SHA-256 hashed
+		// #nosec G706
+	log.Printf("Auth failed: no consent for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // lopdp:ignore
 		if logErr := s.db.LogAuditEvent(state.AuditAuthDenied, "unknown", getIPFromRemoteAddr(r.RemoteAddr), "no_consent"); logErr != nil {
 			log.Printf("Failed to log audit event: %v", logErr)
 		}
@@ -49,7 +52,8 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	ip := getIPFromRemoteAddr(r.RemoteAddr)
 	mac, err := getMACFromIP(ip)
 	if err != nil {
-		log.Printf("Auth failed: could not resolve MAC for IP %s", maskIP(ip)) // lopdp:ignore — "MAC" is in message text, not logged as data  // #nosec G706 -- input is SHA-256 hashed
+		// #nosec G706
+	log.Printf("Auth failed: could not resolve MAC for IP %s", maskIP(ip)) // lopdp:ignore
 		s.renderError(w, "No se pudo identificar tu dispositivo.")
 		return
 	}

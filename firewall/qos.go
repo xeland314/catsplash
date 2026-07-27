@@ -20,7 +20,7 @@ func (f *Firewall) ensureQdisc() error {
 		return nil
 	}
 
-	f.exec.Execute("tc", "qdisc", "del", "dev", f.iface, "root")
+	_, _ = f.exec.Execute("tc", "qdisc", "del", "dev", f.iface, "root")
 
 	if _, err := f.exec.Execute("tc", "qdisc", "add", "dev", f.iface, "root", "handle", "1:", "htb", "default", "30000"); err != nil {
 		return fmt.Errorf("failed to create root qdisc: %w", err)
@@ -30,7 +30,7 @@ func (f *Firewall) ensureQdisc() error {
 		return fmt.Errorf("failed to create root class: %w", err)
 	}
 
-	f.exec.Execute("tc", "class", "add", "dev", f.iface, "parent", "1:1", "classid", "1:30000", "htb", "rate", "1000mbit")
+	_, _ = f.exec.Execute("tc", "class", "add", "dev", f.iface, "parent", "1:1", "classid", "1:30000", "htb", "rate", "1000mbit")
 
 	f.qdiscInit = true
 	return nil
@@ -57,8 +57,8 @@ func (f *Firewall) applyClientQos(mac, ip, downloadSpeed, uploadSpeed string) er
 	upClass := ipToClassID(ip, 100)
 	downClass := ipToClassID(ip, 200)
 
-	f.exec.Execute("tc", "class", "del", "dev", f.iface, "parent", "1:1", "classid", upClass)
-	f.exec.Execute("tc", "class", "del", "dev", f.iface, "parent", "1:1", "classid", downClass)
+	_, _ = f.exec.Execute("tc", "class", "del", "dev", f.iface, "parent", "1:1", "classid", upClass)
+	_, _ = f.exec.Execute("tc", "class", "del", "dev", f.iface, "parent", "1:1", "classid", downClass)
 
 	if uploadSpeed != "0" {
 		if _, err := f.exec.Execute("tc", "class", "add", "dev", f.iface, "parent", "1:1", "classid", upClass, "htb", "rate", uploadSpeed); err != nil {
@@ -88,14 +88,14 @@ func (f *Firewall) removeClientQos(ip string) {
 	upClass := ipToClassID(ip, 100)
 	downClass := ipToClassID(ip, 200)
 
-	f.exec.Execute("tc", "filter", "del", "dev", f.iface, "parent", "1:", "protocol", "ip", "prio", "1", "u32", "match", "ip", "src", ip)
-	f.exec.Execute("tc", "filter", "del", "dev", f.iface, "parent", "1:", "protocol", "ip", "prio", "2", "u32", "match", "ip", "dst", ip)
+	_, _ = f.exec.Execute("tc", "filter", "del", "dev", f.iface, "parent", "1:", "protocol", "ip", "prio", "1", "u32", "match", "ip", "src", ip)
+	_, _ = f.exec.Execute("tc", "filter", "del", "dev", f.iface, "parent", "1:", "protocol", "ip", "prio", "2", "u32", "match", "ip", "dst", ip)
 
-	f.exec.Execute("tc", "class", "del", "dev", f.iface, "parent", "1:1", "classid", upClass)
-	f.exec.Execute("tc", "class", "del", "dev", f.iface, "parent", "1:1", "classid", downClass)
+	_, _ = f.exec.Execute("tc", "class", "del", "dev", f.iface, "parent", "1:1", "classid", upClass)
+	_, _ = f.exec.Execute("tc", "class", "del", "dev", f.iface, "parent", "1:1", "classid", downClass)
 }
 
 func (f *Firewall) cleanupQos() {
-	f.exec.Execute("tc", "qdisc", "del", "dev", f.iface, "root")
+	_, _ = f.exec.Execute("tc", "qdisc", "del", "dev", f.iface, "root")
 	f.qdiscInit = false
 }

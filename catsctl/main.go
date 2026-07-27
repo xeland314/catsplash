@@ -212,7 +212,7 @@ func listClients(db *state.DB, sessionTimeout, idleTimeout int) {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			c.State, c.MAC, c.IP, connectedStr, expiresStr, dataUsedStr, limitStr, bandStr)
 	}
-	w.Flush()
+	_ = w.Flush()
 }
 
 func authClient(db *state.DB, fw *firewall.Firewall, mac, ip string) {

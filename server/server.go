@@ -58,5 +58,12 @@ func (s *Server) Start() error {
 	mux.Handle("/data-deletion", s.rl.Middleware(http.HandlerFunc(s.handleDataDeletion)))
 	mux.HandleFunc("/", s.handleRedirect) // Catch-all for intercepcion
 
-	return http.ListenAndServe(fmt.Sprintf(":%d", s.cfg.PortalPort), s.logMiddleware(mux))
+	srv := &http.Server{
+		Addr:         fmt.Sprintf(":%d", s.cfg.PortalPort),
+		Handler:      s.logMiddleware(mux),
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 10 * time.Second,
+		IdleTimeout:  120 * time.Second,
+	}
+	return srv.ListenAndServe()
 }
