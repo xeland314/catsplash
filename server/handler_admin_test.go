@@ -25,7 +25,7 @@ func (m *testMockExecutor) Execute(name string, arg ...string) ([]byte, error) {
 
 func TestBasicAuthUsesBcryptComparison(t *testing.T) {
 	db, _ := state.Open("test_admin.db")
-	defer os.Remove("test_admin.db")
+	defer func() { _ = os.Remove("test_admin.db") }()
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	cfg := &config.Config{
@@ -62,7 +62,7 @@ func TestBasicAuthUsesBcryptComparison(t *testing.T) {
 
 func TestBasicAuthRejectsPlaintextPassword(t *testing.T) {
 	db, _ := state.Open("test_admin2.db")
-	defer os.Remove("test_admin2.db")
+	defer func() { _ = os.Remove("test_admin2.db") }()
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	cfg := &config.Config{
@@ -88,7 +88,7 @@ func TestBasicAuthRejectsPlaintextPassword(t *testing.T) {
 
 func TestBasicAuthWithValidBcrypt(t *testing.T) {
 	db, _ := state.Open("test_admin3.db")
-	defer os.Remove("test_admin3.db")
+	defer func() { _ = os.Remove("test_admin3.db") }()
 
 	hash := hashForTest(t, "testpass")
 
@@ -102,7 +102,7 @@ func TestBasicAuthWithValidBcrypt(t *testing.T) {
 
 	protected := srv.basicAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("ok"))
+		_, _ = w.Write([]byte("ok"))
 	})
 
 	t.Run("correct password authenticates", func(t *testing.T) {
@@ -157,7 +157,7 @@ func postAdmin(t *testing.T, srv *Server, body string, csrfToken string) *httpte
 
 func TestAdminGetSetsCSRFCookie(t *testing.T) {
 	db, _ := state.Open("test_csrf_cookie.db")
-	defer os.Remove("test_csrf_cookie.db")
+	defer func() { _ = os.Remove("test_csrf_cookie.db") }()
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	hash := hashForTest(t, "pass")
@@ -188,7 +188,7 @@ func TestAdminGetSetsCSRFCookie(t *testing.T) {
 
 func TestAdminGetEmbedsCSRFTokenInPage(t *testing.T) {
 	db, _ := state.Open("test_csrf_page.db")
-	defer os.Remove("test_csrf_page.db")
+	defer func() { _ = os.Remove("test_csrf_page.db") }()
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	hash := hashForTest(t, "pass")
@@ -207,10 +207,10 @@ func TestAdminGetEmbedsCSRFTokenInPage(t *testing.T) {
 
 func TestAdminFormsWithClientsHaveCSRFToken(t *testing.T) {
 	db, _ := state.Open("test_csrf_forms.db")
-	defer os.Remove("test_csrf_forms.db")
+	defer func() { _ = os.Remove("test_csrf_forms.db") }()
 
-	db.UpsertClient("AA:BB:CC:DD:EE:FF", "192.168.10.5", true)
-	db.Authenticate("AA:BB:CC:DD:EE:FF", "192.168.10.5")
+	_ = db.UpsertClient("AA:BB:CC:DD:EE:FF", "192.168.10.5", true)
+	_ = db.Authenticate("AA:BB:CC:DD:EE:FF", "192.168.10.5")
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	hash := hashForTest(t, "pass")
@@ -229,7 +229,7 @@ func TestAdminFormsWithClientsHaveCSRFToken(t *testing.T) {
 
 func TestAdminPostRejectsMissingCSRFToken(t *testing.T) {
 	db, _ := state.Open("test_csrf_reject.db")
-	defer os.Remove("test_csrf_reject.db")
+	defer func() { _ = os.Remove("test_csrf_reject.db") }()
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	hash := hashForTest(t, "pass")
@@ -245,7 +245,7 @@ func TestAdminPostRejectsMissingCSRFToken(t *testing.T) {
 
 func TestAdminPostRejectsWrongCSRFToken(t *testing.T) {
 	db, _ := state.Open("test_csrf_wrong.db")
-	defer os.Remove("test_csrf_wrong.db")
+	defer func() { _ = os.Remove("test_csrf_wrong.db") }()
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	hash := hashForTest(t, "pass")
@@ -261,7 +261,7 @@ func TestAdminPostRejectsWrongCSRFToken(t *testing.T) {
 
 func TestAdminPostRejectsCSRFTokenWithoutCookie(t *testing.T) {
 	db, _ := state.Open("test_csrf_nocookie.db")
-	defer os.Remove("test_csrf_nocookie.db")
+	defer func() { _ = os.Remove("test_csrf_nocookie.db") }()
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	hash := hashForTest(t, "pass")
@@ -280,10 +280,10 @@ func TestAdminPostRejectsCSRFTokenWithoutCookie(t *testing.T) {
 
 func TestAdminPostWithValidCSRFProcessesAction(t *testing.T) {
 	db, _ := state.Open("test_csrf_valid.db")
-	defer os.Remove("test_csrf_valid.db")
+	defer func() { _ = os.Remove("test_csrf_valid.db") }()
 
-	db.UpsertClient("AA:BB:CC:DD:EE:FF", "192.168.10.5", true)
-	db.Authenticate("AA:BB:CC:DD:EE:FF", "192.168.10.5")
+	_ = db.UpsertClient("AA:BB:CC:DD:EE:FF", "192.168.10.5", true)
+	_ = db.Authenticate("AA:BB:CC:DD:EE:FF", "192.168.10.5")
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	hash := hashForTest(t, "pass")
@@ -303,7 +303,7 @@ func TestAdminPostWithValidCSRFProcessesAction(t *testing.T) {
 
 func TestAdminPostUnknownActionReturns400(t *testing.T) {
 	db, _ := state.Open("test_csrf_action.db")
-	defer os.Remove("test_csrf_action.db")
+	defer func() { _ = os.Remove("test_csrf_action.db") }()
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	hash := hashForTest(t, "pass")
@@ -320,7 +320,7 @@ func TestAdminPostUnknownActionReturns400(t *testing.T) {
 
 func TestAdminGetIgnoresActionParams(t *testing.T) {
 	db, _ := state.Open("test_csrf_getignore.db")
-	defer os.Remove("test_csrf_getignore.db")
+	defer func() { _ = os.Remove("test_csrf_getignore.db") }()
 
 	fw := firewall.New("wlan0", "eth0", nil)
 	hash := hashForTest(t, "pass")
@@ -350,7 +350,7 @@ func hashForTest(t *testing.T, password string) string {
 
 func TestAdminRejectsShellInjectionViaMAC(t *testing.T) {
 	db, _ := state.Open("test_inject.db")
-	defer os.Remove("test_inject.db")
+	defer func() { _ = os.Remove("test_inject.db") }()
 
 	mock := &testMockExecutor{}
 	fw := firewall.New("wlan0", "eth0", nil)
@@ -380,8 +380,8 @@ func TestAdminRejectsShellInjectionViaMAC(t *testing.T) {
 			mock.Commands = nil
 
 			// Insert a real client so GetClient succeeds if validation is bypassed
-			db.UpsertClient("00:11:22:33:44:55", "192.168.10.5", true)
-			db.Authenticate("00:11:22:33:44:55", "192.168.10.5")
+			_ = db.UpsertClient("00:11:22:33:44:55", "192.168.10.5", true)
+			_ = db.Authenticate("00:11:22:33:44:55", "192.168.10.5")
 
 			// Get a valid CSRF token
 			getReq, _ := http.NewRequest("GET", "/admin", nil)
@@ -418,7 +418,7 @@ func TestAdminRejectsShellInjectionViaMAC(t *testing.T) {
 
 func TestAdminRejectsNonHexMAC(t *testing.T) {
 	db, _ := state.Open("test_inject2.db")
-	defer os.Remove("test_inject2.db")
+	defer func() { _ = os.Remove("test_inject2.db") }()
 
 	mock := &testMockExecutor{}
 	fw := firewall.New("wlan0", "eth0", nil)
@@ -468,10 +468,10 @@ func TestAdminRejectsNonHexMAC(t *testing.T) {
 
 func TestAdminAcceptsValidMAC(t *testing.T) {
 	db, _ := state.Open("test_valid_mac.db")
-	defer os.Remove("test_valid_mac.db")
+	defer func() { _ = os.Remove("test_valid_mac.db") }()
 
-	db.UpsertClient("AA:BB:CC:DD:EE:FF", "192.168.10.5", true)
-	db.Authenticate("AA:BB:CC:DD:EE:FF", "192.168.10.5")
+	_ = db.UpsertClient("AA:BB:CC:DD:EE:FF", "192.168.10.5", true)
+	_ = db.Authenticate("AA:BB:CC:DD:EE:FF", "192.168.10.5")
 
 	mock := &testMockExecutor{}
 	fw := firewall.New("wlan0", "eth0", nil)
@@ -507,10 +507,10 @@ func TestAdminAcceptsValidMAC(t *testing.T) {
 
 func TestFormParserNeutralizesAmpersandPayloads(t *testing.T) {
 	db, _ := state.Open("test_amp_neutralize.db")
-	defer os.Remove("test_amp_neutralize.db")
+	defer func() { _ = os.Remove("test_amp_neutralize.db") }()
 
-	db.UpsertClient("AA:BB:CC:DD:EE:FF", "192.168.10.5", true)
-	db.Authenticate("AA:BB:CC:DD:EE:FF", "192.168.10.5")
+	_ = db.UpsertClient("AA:BB:CC:DD:EE:FF", "192.168.10.5", true)
+	_ = db.Authenticate("AA:BB:CC:DD:EE:FF", "192.168.10.5")
 
 	mock := &testMockExecutor{}
 	fw := firewall.New("wlan0", "eth0", nil)

@@ -8,13 +8,13 @@ import (
 
 func TestReaper(t *testing.T) {
 	dbPath := "test_reaper.db"
-	defer os.Remove(dbPath)
+	defer func() { _ = os.Remove(dbPath) }()
 
 	db, err := Open(dbPath)
 	if err != nil {
 		t.Fatalf("Open failed: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	expiredMACs := make(map[string]bool)
 	onExpire := func(mac, ip string) error {
@@ -27,11 +27,11 @@ func TestReaper(t *testing.T) {
 	mac1 := "00:11:22:33:44:55"
 	mac2 := "AA:BB:CC:DD:EE:FF"
 
-	db.UpsertClient(mac1, "1.1.1.1", true)
-	db.Authenticate(mac1, "1.1.1.1")
+	_ = db.UpsertClient(mac1, "1.1.1.1", true)
+	_ = db.Authenticate(mac1, "1.1.1.1")
 
-	db.UpsertClient(mac2, "2.2.2.2", true)
-	db.Authenticate(mac2, "2.2.2.2")
+	_ = db.UpsertClient(mac2, "2.2.2.2", true)
+	_ = db.Authenticate(mac2, "2.2.2.2")
 
 	// Wait 2s (should trigger idle for both since idleTimeout is 1s)
 	time.Sleep(2 * time.Second)

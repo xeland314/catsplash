@@ -15,7 +15,7 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp file: %v", err)
 	}
-	defer os.Remove(tmpFile.Name())
+	defer func() { _ = os.Remove(tmpFile.Name()) }()
 
 	content := `
 iface = "eth0"
@@ -32,7 +32,7 @@ admin_pass = "secret"
 	if _, err := tmpFile.Write([]byte(content)); err != nil {
 		t.Fatalf("failed to write to temp file: %v", err)
 	}
-	tmpFile.Close()
+	_ = tmpFile.Close()
 
 	cfg, err := Load(tmpFile.Name(), []string{})
 	if err != nil {
@@ -127,7 +127,7 @@ func TestAdminPassAlreadyHashedIsNotRehashed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp file: %v", err)
 	}
-	defer os.Remove(tmpFile.Name())
+	defer func() { _ = os.Remove(tmpFile.Name()) }()
 
 	content := `
 admin_user = "admin"
@@ -136,7 +136,7 @@ admin_pass = "` + string(original) + `"
 	if _, err := tmpFile.Write([]byte(content)); err != nil {
 		t.Fatalf("failed to write to temp file: %v", err)
 	}
-	tmpFile.Close()
+	_ = tmpFile.Close()
 
 	cfg, err := Load(tmpFile.Name(), []string{})
 	if err != nil {
@@ -153,7 +153,7 @@ func TestAdminPassPlaintextIsHashed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp file: %v", err)
 	}
-	defer os.Remove(tmpFile.Name())
+	defer func() { _ = os.Remove(tmpFile.Name()) }()
 
 	content := `
 admin_user = "admin"
@@ -162,7 +162,7 @@ admin_pass = "catsplash"
 	if _, err := tmpFile.Write([]byte(content)); err != nil {
 		t.Fatalf("failed to write to temp file: %v", err)
 	}
-	tmpFile.Close()
+	_ = tmpFile.Close()
 
 	cfg, err := Load(tmpFile.Name(), []string{})
 	if err != nil {
@@ -184,7 +184,7 @@ func TestEmptyAdminPassIsNotHashed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp file: %v", err)
 	}
-	defer os.Remove(tmpFile.Name())
+	defer func() { _ = os.Remove(tmpFile.Name()) }()
 
 	content := `
 admin_user = "admin"
@@ -193,7 +193,7 @@ admin_pass = ""
 	if _, err := tmpFile.Write([]byte(content)); err != nil {
 		t.Fatalf("failed to write to temp file: %v", err)
 	}
-	tmpFile.Close()
+	_ = tmpFile.Close()
 
 	cfg, err := Load(tmpFile.Name(), []string{})
 	if err != nil {

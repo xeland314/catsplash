@@ -24,8 +24,8 @@ func setupDataTestServer(t *testing.T) (*Server, func()) {
 	cfg := &config.Config{PortalPort: 8090}
 	srv := New(cfg, db, fw)
 	cleanup := func() {
-		db.Close()
-		os.Remove(dbPath)
+		_ = db.Close()
+		_ = os.Remove(dbPath)
 	}
 	return srv, cleanup
 }

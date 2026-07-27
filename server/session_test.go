@@ -22,8 +22,10 @@ func TestMaskMAC(t *testing.T) {
 
 func TestMaskMACDeterministic(t *testing.T) {
  mac := "00:11:22:33:44:55"
- if maskMAC(mac) != maskMAC(mac) {
- 	t.Error("maskMAC must be deterministic")
+ first := maskMAC(mac)
+ second := maskMAC(mac)
+ if first != second {
+ 	t.Errorf("maskMAC must be deterministic, got %q and %q", first, second)
  }
 }
 

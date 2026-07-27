@@ -31,7 +31,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to open database: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	// 3. Initialize firewall
 	fw := firewall.New(cfg.Iface, cfg.WanIface, nil)

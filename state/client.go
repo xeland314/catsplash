@@ -70,7 +70,7 @@ func (db *DB) ListAuthenticated() ([]*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var clients []*Client
 	for rows.Next() {
@@ -94,7 +94,7 @@ func (db *DB) ListAll() ([]*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var clients []*Client
 	for rows.Next() {

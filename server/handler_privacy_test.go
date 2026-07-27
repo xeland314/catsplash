@@ -143,7 +143,7 @@ Done.`
 func TestHandlePrivacyReturns200(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test_privacy.db")
 	db, _ := state.Open(dbPath)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	fw := firewall.New("wlan0", "eth0", nil)
 	cfg := &config.Config{PortalPort: 8110}
 	srv := New(cfg, db, fw)
@@ -151,7 +151,7 @@ func TestHandlePrivacyReturns200(t *testing.T) {
 	// Write a temp privacy policy
 	tmpDir := t.TempDir()
 	policyPath := filepath.Join(tmpDir, "privacy_policy.md")
-	os.WriteFile(policyPath, []byte("# Test Policy\n\nThis is test content.\n"), 0644)
+	_ = os.WriteFile(policyPath, []byte("# Test Policy\n\nThis is test content.\n"), 0644)
 
 	// Override the file path for testing by creating handler manually
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -163,7 +163,7 @@ func TestHandlePrivacyReturns200(t *testing.T) {
 		html := mdToHTML(string(content))
 		data := struct{ Content string }{Content: html}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		srv.templates.ExecuteTemplate(w, "privacy.html", data)
+		_ = srv.templates.ExecuteTemplate(w, "privacy.html", data)
 	})
 
 	req := httptest.NewRequest("GET", "/privacy", nil)
@@ -185,7 +185,7 @@ func TestHandlePrivacyReturns200(t *testing.T) {
 func TestHandlePrivacyMissingFileReturns500(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test_privacy_500.db")
 	db, _ := state.Open(dbPath)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	fw := firewall.New("wlan0", "eth0", nil)
 	cfg := &config.Config{PortalPort: 8111}
 	srv := New(cfg, db, fw)

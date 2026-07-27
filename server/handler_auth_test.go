@@ -26,7 +26,7 @@ func captureLog(fn func()) string {
 
 func TestHandleAuthLogsNeverContainNonce(t *testing.T) {
 	dbPath := "test_auth_nonce.db"
-	defer os.Remove(dbPath)
+	defer func() { _ = os.Remove(dbPath) }()
 	db, _ := state.Open(dbPath)
 	fw := firewall.New("wlan0", "eth0", nil)
 	cfg := &config.Config{PortalPort: 8084}

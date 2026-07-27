@@ -14,8 +14,8 @@ func setupAuditTestDB(t *testing.T) (*DB, func()) {
 		t.Fatalf("failed to open test db: %v", err)
 	}
 	cleanup := func() {
-		db.Close()
-		os.Remove(dbPath)
+		_ = db.Close()
+		_ = os.Remove(dbPath)
 	}
 	return db, cleanup
 }
@@ -57,11 +57,11 @@ func TestListAuditEventsOrdering(t *testing.T) {
 	db, cleanup := setupAuditTestDB(t)
 	defer cleanup()
 
-	db.LogAuditEvent(AuditAuthSuccess, "aaa11111", "10.0.0.1", "first")
+	_ = db.LogAuditEvent(AuditAuthSuccess, "aaa11111", "10.0.0.1", "first")
 	time.Sleep(10 * time.Millisecond)
-	db.LogAuditEvent(AuditDataAccess, "bbb22222", "10.0.0.2", "second")
+	_ = db.LogAuditEvent(AuditDataAccess, "bbb22222", "10.0.0.2", "second")
 	time.Sleep(10 * time.Millisecond)
-	db.LogAuditEvent(AuditDataDeletion, "ccc33333", "10.0.0.3", "third")
+	_ = db.LogAuditEvent(AuditDataDeletion, "ccc33333", "10.0.0.3", "third")
 
 	events, err := db.ListAuditEvents(10)
 	if err != nil {
@@ -84,7 +84,7 @@ func TestListAuditEventsLimit(t *testing.T) {
 	defer cleanup()
 
 	for i := 0; i < 5; i++ {
-		db.LogAuditEvent(AuditAuthDenied, "unknown", "10.0.0.1", "attempt")
+		_ = db.LogAuditEvent(AuditAuthDenied, "unknown", "10.0.0.1", "attempt")
 	}
 
 	events, err := db.ListAuditEvents(3)
@@ -101,11 +101,11 @@ func TestPurgeOldAuditEvents(t *testing.T) {
 	defer cleanup()
 
 	// Insert events
-	db.LogAuditEvent(AuditDataAccess, "aaa11111", "10.0.0.1", "old")
-	db.LogAuditEvent(AuditDataAccess, "bbb22222", "10.0.0.2", "new")
+	_ = db.LogAuditEvent(AuditDataAccess, "aaa11111", "10.0.0.1", "old")
+	_ = db.LogAuditEvent(AuditDataAccess, "bbb22222", "10.0.0.2", "new")
 
 	// Make the first event old by backdating it
-	db.Conn.Exec("UPDATE audit_log SET timestamp = ? WHERE details = 'old'", time.Now().Add(-2*time.Hour).Unix())
+	_, _ = db.Conn.Exec("UPDATE audit_log SET timestamp = ? WHERE details = 'old'", time.Now().Add(-2*time.Hour).Unix())
 
 	deleted, err := db.PurgeOldAuditEvents(1 * time.Hour)
 	if err != nil {
@@ -132,7 +132,7 @@ func TestAuditMACIsAlwaysMasked(t *testing.T) {
 	masked := "261900fb" // known truncated SHA-256 of AA:BB:CC:DD:EE:FF
 
 	// Simulate what handlers do — always pass masked MAC
-	db.LogAuditEvent(AuditDataAccess, masked, "10.0.0.1", "test")
+	_ = db.LogAuditEvent(AuditDataAccess, masked, "10.0.0.1", "test")
 
 	events, _ := db.ListAuditEvents(10)
 	if events[0].SubjectMAC == realMAC {

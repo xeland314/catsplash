@@ -14,9 +14,9 @@ import (
 
 func TestHandleAuthRejectsWithoutConsent(t *testing.T) {
 	dbPath := "test_auth_consent.db"
-	defer os.Remove(dbPath)
+	defer func() { _ = os.Remove(dbPath) }()
 	db, _ := state.Open(dbPath)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	fw := firewall.New("wlan0", "eth0", nil)
 	cfg := &config.Config{PortalPort: 8085}
 	srv := New(cfg, db, fw)

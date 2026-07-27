@@ -17,8 +17,10 @@ func TestMaskMAC(t *testing.T) {
 }
 
 func TestMaskMACDeterministic(t *testing.T) {
-	if state.MaskMAC("AA:BB:CC:DD:EE:FF") != state.MaskMAC("AA:BB:CC:DD:EE:FF") {
-		t.Error("MaskMAC must be deterministic")
+	first := state.MaskMAC("AA:BB:CC:DD:EE:FF")
+	second := state.MaskMAC("AA:BB:CC:DD:EE:FF")
+	if first != second {
+		t.Errorf("MaskMAC must be deterministic, got %q and %q", first, second)
 	}
 }
 
@@ -48,8 +50,10 @@ func TestMaskIP(t *testing.T) {
 }
 
 func TestMaskIPDeterministic(t *testing.T) {
-	if state.MaskIP("10.0.0.1") != state.MaskIP("10.0.0.1") {
-		t.Error("MaskIP must be deterministic")
+	first := state.MaskIP("10.0.0.1")
+	second := state.MaskIP("10.0.0.1")
+	if first != second {
+		t.Errorf("MaskIP must be deterministic, got %q and %q", first, second)
 	}
 }
 

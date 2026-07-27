@@ -74,7 +74,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Error opening database (%s): %v", cfg.DBPath, err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	// Initialize firewall instance (required for auth/kick)
 	fw := firewall.New(cfg.Iface, cfg.WanIface, nil)
@@ -170,8 +170,8 @@ func listClients(db *state.DB, sessionTimeout, idleTimeout int) {
 	}
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
-	fmt.Fprintln(w, "STATE\tMAC ADDRESS\tIP ADDRESS\tCONNECTED AT\tEXPIRES IN\tDATA USED\tLIMIT\tBANDWIDTH")
-	fmt.Fprintln(w, "-----\t-----------\t----------\t------------\t----------\t---------\t-----\t---------")
+	_, _ = fmt.Fprintln(w, "STATE\tMAC ADDRESS\tIP ADDRESS\tCONNECTED AT\tEXPIRES IN\tDATA USED\tLIMIT\tBANDWIDTH")
+	_, _ = fmt.Fprintln(w, "-----\t-----------\t----------\t------------\t----------\t---------\t-----\t---------")
 
 	now := time.Now().Unix()
 	for _, c := range clients {
@@ -209,7 +209,7 @@ func listClients(db *state.DB, sessionTimeout, idleTimeout int) {
 			bandStr = "↓" + c.DownloadSpeed + " ↑" + c.UploadSpeed
 		}
 
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			c.State, c.MAC, c.IP, connectedStr, expiresStr, dataUsedStr, limitStr, bandStr)
 	}
 	_ = w.Flush()

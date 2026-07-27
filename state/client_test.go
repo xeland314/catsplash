@@ -7,13 +7,13 @@ import (
 
 func TestClientOperations(t *testing.T) {
 	dbPath := "test_ops.db"
-	defer os.Remove(dbPath)
+	defer func() { _ = os.Remove(dbPath) }()
 
 	db, err := Open(dbPath)
 	if err != nil {
 		t.Fatalf("Open failed: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	mac := "00:11:22:33:44:55"
 	ip := "192.168.1.10"

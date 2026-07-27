@@ -7,13 +7,13 @@ import (
 
 func TestOpen(t *testing.T) {
 	dbPath := "test_captive.db"
-	defer os.Remove(dbPath)
+	defer func() { _ = os.Remove(dbPath) }()
 
 	db, err := Open(dbPath)
 	if err != nil {
 		t.Fatalf("failed to open database: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	// Check if table exists
 	var name string
