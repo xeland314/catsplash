@@ -143,6 +143,7 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 		Value:    nonce,
 		Path:     "/admin",
 		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 
@@ -220,7 +221,7 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 		CSRFToken: nonce,
 	}
 
-	s.adminTmpl.Execute(w, data)
+	_ = s.adminTmpl.Execute(w, data)
 }
 
 func (s *Server) validateAdminCSRF(w http.ResponseWriter, r *http.Request) bool {

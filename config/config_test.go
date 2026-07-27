@@ -56,7 +56,7 @@ admin_pass = "secret"
 
 func TestLoadResolvesRelativeDBPathFromConfigDir(t *testing.T) {
 	dir := t.TempDir()
-	cfgPath := dir + "/config.toml"
+	cfgPath := filepath.Join(dir, "config.toml")
 	if err := os.WriteFile(cfgPath, []byte(`db_path = "state.db"`), 0o644); err != nil {
 		t.Fatalf("failed to write config file: %v", err)
 	}
@@ -66,8 +66,9 @@ func TestLoadResolvesRelativeDBPathFromConfigDir(t *testing.T) {
 		t.Fatalf("Load failed: %v", err)
 	}
 
-	if cfg.DBPath != dir+"/state.db" {
-		t.Fatalf("expected DB path %s, got %s", dir+"/state.db", cfg.DBPath)
+	expectedPath := filepath.Join(dir, "state.db")
+	if cfg.DBPath != expectedPath {
+		t.Fatalf("expected DB path %s, got %s", expectedPath, cfg.DBPath)
 	}
 }
 

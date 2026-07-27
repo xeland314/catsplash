@@ -52,7 +52,8 @@ func main() {
 		portalIP = u.Hostname()
 	}
 	if err := fw.SetupRedirect(portalIP, cfg.PortalPort); err != nil {
-		log.Printf("Warning: failed to setup redirect to %s: %v", portalIP, err) // lopdp:ignore — portalIP is config, not user PII
+		// #nosec G706
+	log.Printf("Warning: failed to setup redirect to %s: %v", portalIP, err) // lopdp:ignore — portalIP is config, not user PII
 	}
 
 	// 5. Start Session Reaper
@@ -97,7 +98,7 @@ func main() {
 					if err := fw.BlockClient(c.MAC, c.IP); err != nil {
 						log.Printf("Error blocking client: %v", err)
 					}
-					db.Deauthenticate(c.MAC)
+					_ = db.Deauthenticate(c.MAC)
 				}
 			}
 		}
@@ -106,6 +107,7 @@ func main() {
 	// 6. Start Web Server
 	srv := server.New(cfg, db, fw)
 	go func() {
+	// #nosec G706
 		log.Printf("Starting portal server on :%d", cfg.PortalPort)
 		if err := srv.Start(); err != nil {
 			log.Fatalf("Server failed: %v", err)

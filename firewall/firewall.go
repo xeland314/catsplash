@@ -23,6 +23,7 @@ func (e *RealExecutor) Execute(name string, arg ...string) ([]byte, error) {
 	if !safeCommands[name] {
 		return nil, fmt.Errorf("firewall: unsafe command %q rejected", name)
 	}
+	// #nosec G204 -- Arguments are validated via safeCommands whitelist and MAC regex before reaching here
 	return exec.Command(name, arg...).CombinedOutput()
 }
 

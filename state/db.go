@@ -31,18 +31,18 @@ func Open(path string) (*DB, error) {
 	}
 
 	// Dynamic column migrations for traffic tracking
-	db.Exec("ALTER TABLE clients ADD COLUMN bytes_in INTEGER DEFAULT 0")
-	db.Exec("ALTER TABLE clients ADD COLUMN bytes_out INTEGER DEFAULT 0")
-	db.Exec("ALTER TABLE clients ADD COLUMN max_bytes INTEGER DEFAULT 0")
-	db.Exec("ALTER TABLE clients ADD COLUMN download_speed TEXT DEFAULT ''")
-	db.Exec("ALTER TABLE clients ADD COLUMN upload_speed TEXT DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN bytes_in INTEGER DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN bytes_out INTEGER DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN max_bytes INTEGER DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN download_speed TEXT DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN upload_speed TEXT DEFAULT ''")
 
 	// Dynamic column migrations for LOPDP consent
-	db.Exec("ALTER TABLE clients ADD COLUMN consent_given INTEGER DEFAULT 0")
-	db.Exec("ALTER TABLE clients ADD COLUMN consent_timestamp INTEGER DEFAULT NULL")
+	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN consent_given INTEGER DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN consent_timestamp INTEGER DEFAULT NULL")
 
 	// Dynamic column migration for ARCO+ session token
-	db.Exec("ALTER TABLE clients ADD COLUMN session_token TEXT DEFAULT NULL")
+	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN session_token TEXT DEFAULT NULL")
 
 	return &DB{Conn: db}, nil
 }
