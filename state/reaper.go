@@ -52,9 +52,9 @@ func (r *Reaper) RunOnce() {
 
 		if expired {
 			if r.onExpire != nil {
-				r.onExpire(c.MAC, c.IP)
+				_ = r.onExpire(c.MAC, c.IP)
 			}
-			r.db.Deauthenticate(c.MAC)
+			_ = r.db.Deauthenticate(c.MAC)
 		}
 	}
 }

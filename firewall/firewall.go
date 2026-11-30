@@ -1,6 +1,7 @@
 package firewall
 
 import (
+	"fmt"
 	"os/exec"
 )
 
@@ -9,10 +10,20 @@ type Executor interface {
 	Execute(name string, arg ...string) ([]byte, error)
 }
 
+// safeCommands is the whitelist of commands that the firewall executor is allowed to run.
+var safeCommands = map[string]bool{
+	"iptables": true,
+	"tc":       true,
+}
+
 // RealExecutor is the production implementation that runs actual commands.
 type RealExecutor struct{}
 
 func (e *RealExecutor) Execute(name string, arg ...string) ([]byte, error) {
+	if !safeCommands[name] {
+		return nil, fmt.Errorf("firewall: unsafe command %q rejected", name)
+	}
+	// #nosec G204 -- Arguments are validated via safeCommands whitelist and MAC regex before reaching here
 	return exec.Command(name, arg...).CombinedOutput()
 }
 
@@ -37,4 +48,9 @@ func New(iface string, wanIface string, exec Executor) *Firewall {
 		DownloadSpeed: "0",
 		UploadSpeed:   "0",
 	}
+}
+
+// SetExecutor replaces the command executor (useful for testing).
+func (f *Firewall) SetExecutor(exec Executor) {
+	f.exec = exec
 }

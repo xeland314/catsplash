@@ -47,8 +47,8 @@ func TestFirewallAllowBlock(t *testing.T) {
 	mac := "00:11:22:33:44:55"
 	ip := "192.168.1.50"
 
-	fw.AllowClient(mac, ip)
-	fw.BlockClient(mac, ip)
+	_ = fw.AllowClient(mac, ip)
+	_ = fw.BlockClient(mac, ip)
 
 	expectedCmds := []string{
 		// Idempotency cleanup (upload, download, nat)

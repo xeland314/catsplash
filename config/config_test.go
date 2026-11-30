@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestLoad(t *testing.T) {
@@ -12,7 +14,7 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create temp file: %v", err)
 	}
-	defer os.Remove(tmpFile.Name())
+	defer func() { _ = os.Remove(tmpFile.Name()) }()
 
 	content := `
 iface = "eth0"
@@ -29,7 +31,7 @@ admin_pass = "correct-horse-battery"
 	if _, err := tmpFile.Write([]byte(content)); err != nil {
 		t.Fatalf("failed to write to temp file: %v", err)
 	}
-	tmpFile.Close()
+	_ = tmpFile.Close()
 
 	cfg, err := Load(tmpFile.Name(), []string{})
 	if err != nil {
@@ -53,7 +55,7 @@ admin_pass = "correct-horse-battery"
 
 func TestLoadResolvesRelativeDBPathFromConfigDir(t *testing.T) {
 	dir := t.TempDir()
-	cfgPath := dir + "/config.toml"
+	cfgPath := filepath.Join(dir, "config.toml")
 	if err := os.WriteFile(cfgPath, []byte(`db_path = "state.db"`), 0o644); err != nil {
 		t.Fatalf("failed to write config file: %v", err)
 	}
@@ -63,8 +65,9 @@ func TestLoadResolvesRelativeDBPathFromConfigDir(t *testing.T) {
 		t.Fatalf("Load failed: %v", err)
 	}
 
-	if cfg.DBPath != dir+"/state.db" {
-		t.Fatalf("expected DB path %s, got %s", dir+"/state.db", cfg.DBPath)
+	expectedPath := filepath.Join(dir, "state.db")
+	if cfg.DBPath != expectedPath {
+		t.Fatalf("expected DB path %s, got %s", expectedPath, cfg.DBPath)
 	}
 }
 
@@ -115,8 +118,8 @@ func TestLoadDisablesShortAdminPass(t *testing.T) {
 
 func TestLoadKeepsMinLengthAdminPass(t *testing.T) {
 	cfg := loadWithAdminPass(t, "abcdefghijkl") // exactly 12 chars
-	if cfg.AdminPass != "abcdefghijkl" {
-		t.Errorf("expected 12-char admin_pass to be kept, got %q", cfg.AdminPass)
+	if bcrypt.CompareHashAndPassword([]byte(cfg.AdminPass), []byte("abcdefghijkl")) != nil {
+		t.Errorf("expected 12-char admin_pass to be kept (hashed), got %q", cfg.AdminPass)
 	}
 	if cfg.AdminUser != "admin" {
 		t.Errorf("expected admin_user admin, got %q", cfg.AdminUser)
@@ -125,8 +128,8 @@ func TestLoadKeepsMinLengthAdminPass(t *testing.T) {
 
 func TestLoadKeepsStrongAdminPass(t *testing.T) {
 	cfg := loadWithAdminPass(t, "correct-horse-battery")
-	if cfg.AdminPass != "correct-horse-battery" {
-		t.Errorf("expected strong admin_pass to be kept, got %q", cfg.AdminPass)
+	if bcrypt.CompareHashAndPassword([]byte(cfg.AdminPass), []byte("correct-horse-battery")) != nil {
+		t.Errorf("expected strong admin_pass to be kept (hashed), got %q", cfg.AdminPass)
 	}
 }
 
@@ -141,5 +144,93 @@ func TestLoadOverride(t *testing.T) {
 	}
 	if cfg.PortalPort != 7070 {
 		t.Errorf("expected overriden port 7070, got %d", cfg.PortalPort)
+	}
+}
+
+func TestAdminPassAlreadyHashedIsNotRehashed(t *testing.T) {
+	original, err := bcrypt.GenerateFromPassword([]byte("mypassword"), bcrypt.DefaultCost)
+	if err != nil {
+		t.Fatalf("failed to generate bcrypt hash: %v", err)
+	}
+
+	tmpFile, err := os.CreateTemp("", "config*.toml")
+	if err != nil {
+		t.Fatalf("failed to create temp file: %v", err)
+	}
+	defer func() { _ = os.Remove(tmpFile.Name()) }()
+
+	content := `
+admin_user = "admin"
+admin_pass = "` + string(original) + `"
+`
+	if _, err := tmpFile.Write([]byte(content)); err != nil {
+		t.Fatalf("failed to write to temp file: %v", err)
+	}
+	_ = tmpFile.Close()
+
+	cfg, err := Load(tmpFile.Name(), []string{})
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+
+	if cfg.AdminPass != string(original) {
+		t.Error("pre-hashed password should not be re-hashed")
+	}
+}
+
+func TestAdminPassPlaintextIsHashed(t *testing.T) {
+	tmpFile, err := os.CreateTemp("", "config*.toml")
+	if err != nil {
+		t.Fatalf("failed to create temp file: %v", err)
+	}
+	defer func() { _ = os.Remove(tmpFile.Name()) }()
+
+	content := `
+admin_user = "admin"
+admin_pass = "catsplash-strong-pw"
+`
+	if _, err := tmpFile.Write([]byte(content)); err != nil {
+		t.Fatalf("failed to write to temp file: %v", err)
+	}
+	_ = tmpFile.Close()
+
+	cfg, err := Load(tmpFile.Name(), []string{})
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+
+	if cfg.AdminPass == "catsplash" {
+		t.Error("plaintext password should have been hashed")
+	}
+
+	err = bcrypt.CompareHashAndPassword([]byte(cfg.AdminPass), []byte("catsplash-strong-pw"))
+	if err != nil {
+		t.Errorf("hashed password should verify against original plaintext: %v", err)
+	}
+}
+
+func TestEmptyAdminPassIsNotHashed(t *testing.T) {
+	tmpFile, err := os.CreateTemp("", "config*.toml")
+	if err != nil {
+		t.Fatalf("failed to create temp file: %v", err)
+	}
+	defer func() { _ = os.Remove(tmpFile.Name()) }()
+
+	content := `
+admin_user = "admin"
+admin_pass = ""
+`
+	if _, err := tmpFile.Write([]byte(content)); err != nil {
+		t.Fatalf("failed to write to temp file: %v", err)
+	}
+	_ = tmpFile.Close()
+
+	cfg, err := Load(tmpFile.Name(), []string{})
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+
+	if cfg.AdminPass != "" {
+		t.Error("empty password should remain empty")
 	}
 }

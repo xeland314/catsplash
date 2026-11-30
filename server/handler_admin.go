@@ -5,10 +5,11 @@ import (
 	"crypto/subtle"
 	"log"
 	"net/http"
-	"net/url"
 	"strconv"
-	"strings"
 	"time"
+
+	"github.com/xeland314/catsplash/state"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func (s *Server) basicAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -25,12 +26,10 @@ func (s *Server) basicAuth(next http.HandlerFunc) http.HandlerFunc {
 		}
 
 		userHash := sha256.Sum256([]byte(user))
-		passHash := sha256.Sum256([]byte(pass))
 		expectedUserHash := sha256.Sum256([]byte(s.cfg.AdminUser))
-		expectedPassHash := sha256.Sum256([]byte(s.cfg.AdminPass))
 
 		userOk := subtle.ConstantTimeCompare(userHash[:], expectedUserHash[:]) == 1
-		passOk := subtle.ConstantTimeCompare(passHash[:], expectedPassHash[:]) == 1
+		passOk := bcrypt.CompareHashAndPassword([]byte(s.cfg.AdminPass), []byte(pass)) == nil
 
 		if !userOk || !passOk {
 			s.requireAuth(w)
@@ -46,112 +45,117 @@ func (s *Server) requireAuth(w http.ResponseWriter) {
 	http.Error(w, "Unauthorized", http.StatusUnauthorized)
 }
 
-// sameOrigin reports whether the request's Origin (or, when Origin is absent,
-// Referer) host matches the host the request was sent to.
-func sameOrigin(r *http.Request) bool {
-	src := r.Header.Get("Origin")
-	if src == "" {
-		src = r.Header.Get("Referer")
-	}
-	if src == "" {
-		return false
-	}
-	u, err := url.Parse(src)
-	if err != nil || u.Host == "" {
-		return false
-	}
-	return strings.EqualFold(u.Host, r.Host)
-}
+const csrfCookieName = "catsplash_admin_csrf"
 
 func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("X-Frame-Options", "DENY")
-	w.Header().Set("Cache-Control", "no-store")
-
-	// State changes are only accepted via POST from the same origin. GET
-	// requests always just render the list, so cross-site <img>/<a> tags
-	// cannot trigger admin actions.
 	if r.Method == http.MethodPost {
-		if !sameOrigin(r) {
-			http.Error(w, "Forbidden", http.StatusForbidden)
-			return
-		}
-		s.applyAdminAction(w, r)
+		s.handleAdminAction(w, r)
 		return
 	}
 
-	s.renderAdmin(w)
+	s.handleAdminPage(w, r)
 }
 
-// applyAdminAction handles a POST action. It always ends the response (redirect
-// or error); if the action is unknown it falls through to rendering the list.
-func (s *Server) applyAdminAction(w http.ResponseWriter, r *http.Request) {
-	action := r.PostFormValue("action")
-	mac := r.PostFormValue("mac")
-
-	if mac != "" {
-		switch action {
-		case "kick":
-			client, err := s.db.GetClient(mac)
-			if err != nil {
-				http.Error(w, "Error querying client", http.StatusInternalServerError)
-				return
-			}
-			if client == nil {
-				http.Error(w, "Client not found", http.StatusNotFound)
-				return
-			}
-			if err := s.db.Deauthenticate(mac); err != nil {
-				log.Printf("Admin: deauth error for %s: %v", mac, err)
-			}
-			if err := s.fw.BlockClient(mac, client.IP); err != nil {
-				log.Printf("Admin: block error for %s: %v", mac, err)
-			}
-			log.Printf("Admin kicked %s (%s)", mac, client.IP)
-			http.Redirect(w, r, "/admin", http.StatusFound)
-			return
-
-		case "extend":
-			minutesStr := r.PostFormValue("minutes")
-			minutes, err := strconv.Atoi(minutesStr)
-			if err != nil || minutes <= 0 {
-				minutes = 30
-			}
-			client, err := s.db.GetClient(mac)
-			if err != nil || client == nil {
-				http.Error(w, "Client not found", http.StatusNotFound)
-				return
-			}
-			newConnAt := client.ConnectedAt + int64(minutes*60)
-			if _, err := s.db.Conn.Exec("UPDATE clients SET connected_at = ? WHERE mac = ?", newConnAt, mac); err != nil {
-				log.Printf("Admin: extend error for %s: %v", mac, err)
-			}
-			log.Printf("Admin extended %s by %d min", mac, minutes)
-			http.Redirect(w, r, "/admin", http.StatusFound)
-			return
-
-		case "limit":
-			mbStr := r.PostFormValue("mb")
-			mb, err := strconv.ParseInt(mbStr, 10, 64)
-			if err != nil || mb < 0 {
-				mb = 0
-			}
-			bytesLimit := mb * 1024 * 1024
-			if err := s.db.UpdateMaxBytes(mac, bytesLimit); err != nil {
-				log.Printf("Admin: limit error for %s: %v", mac, err)
-			}
-			log.Printf("Admin set limit %d MB for %s", mb, mac)
-			http.Redirect(w, r, "/admin", http.StatusFound)
-			return
-		}
+func (s *Server) handleAdminAction(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Bad request", http.StatusBadRequest)
+		return
 	}
 
-	s.renderAdmin(w)
+	if !s.validateAdminCSRF(w, r) {
+		http.Error(w, "CSRF token inválido", http.StatusForbidden)
+		return
+	}
+
+	action := r.FormValue("action")
+	mac := r.FormValue("mac")
+
+	if mac == "" {
+		http.Error(w, "Missing mac", http.StatusBadRequest)
+		return
+	}
+
+	if !isValidMAC(mac) {
+		http.Error(w, "Invalid mac format", http.StatusBadRequest)
+		return
+	}
+
+	switch action {
+	case "kick":
+		client, err := s.db.GetClient(mac)
+		if err != nil {
+			http.Error(w, "Error querying client", http.StatusInternalServerError)
+			return
+		}
+		if client == nil {
+			http.Error(w, "Client not found", http.StatusNotFound)
+			return
+		}
+		if err := s.db.Deauthenticate(mac); err != nil {
+			log.Printf("Admin: deauth error for %s: %v", maskMAC(mac), err)
+		}
+		if err := s.fw.BlockClient(mac, client.IP); err != nil {
+			log.Printf("Admin: block error for %s: %v", maskMAC(mac), err)
+		}
+		log.Printf("Admin kicked %s", maskMAC(mac))
+
+	case "extend":
+		minutesStr := r.FormValue("minutes")
+		minutes, err := strconv.Atoi(minutesStr)
+		if err != nil || minutes <= 0 {
+			minutes = 30
+		}
+		client, err := s.db.GetClient(mac)
+		if err != nil || client == nil {
+			http.Error(w, "Client not found", http.StatusNotFound)
+			return
+		}
+		newConnAt := client.ConnectedAt + int64(minutes*60)
+		if _, err := s.db.Conn.Exec("UPDATE clients SET connected_at = ? WHERE mac = ?", newConnAt, mac); err != nil {
+			log.Printf("Admin: extend error for %s: %v", maskMAC(mac), err)
+		}
+		log.Printf("Admin extended %s by %d min", maskMAC(mac), minutes)
+
+	case "limit":
+		mbStr := r.FormValue("mb")
+		mb, err := strconv.ParseInt(mbStr, 10, 64)
+		if err != nil || mb < 0 {
+			mb = 0
+		}
+		bytesLimit := mb * 1024 * 1024
+		if err := s.db.UpdateMaxBytes(mac, bytesLimit); err != nil {
+			log.Printf("Admin: limit error for %s: %v", maskMAC(mac), err)
+		}
+		log.Printf("Admin set limit %d MB for %s", mb, maskMAC(mac))
+
+	default:
+		http.Error(w, "Unknown action", http.StatusBadRequest)
+		return
+	}
+
+	http.Redirect(w, r, "/admin", http.StatusFound)
 }
 
-func (s *Server) renderAdmin(w http.ResponseWriter) {
+func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
+	nonce := generateNonce()
+	http.SetCookie(w, &http.Cookie{
+		Name:     csrfCookieName,
+		Value:    nonce,
+		Path:     "/admin",
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteStrictMode,
+	})
+
 	clients, err := s.db.ListAll()
 	if err != nil {
 		http.Error(w, "Error listing clients", http.StatusInternalServerError)
+		return
+	}
+
+	auditEvents, err := s.db.ListAuditEvents(50)
+	if err != nil {
+		http.Error(w, "Error listing audit events", http.StatusInternalServerError)
 		return
 	}
 
@@ -206,14 +210,27 @@ func (s *Server) renderAdmin(w http.ResponseWriter) {
 	}
 
 	data := struct {
-		Active  []*clientView
-		Pending []*clientView
+		Active     []*clientView
+		Pending    []*clientView
+		AuditLog   []*state.AuditEvent
+		CSRFToken  string
 	}{
-		Active:  activeClients,
-		Pending: pendingClients,
+		Active:    activeClients,
+		Pending:   pendingClients,
+		AuditLog:  auditEvents,
+		CSRFToken: nonce,
 	}
 
-	s.adminTmpl.Execute(w, data)
+	_ = s.adminTmpl.Execute(w, data)
+}
+
+func (s *Server) validateAdminCSRF(w http.ResponseWriter, r *http.Request) bool {
+	cookie, err := r.Cookie(csrfCookieName)
+	if err != nil || cookie.Value == "" {
+		return false
+	}
+	formToken := r.FormValue("csrf_token")
+	return subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(formToken)) == 1
 }
 
 type clientView struct {

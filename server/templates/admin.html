@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="csrf-token" content="{{$.CSRFToken}}">
 <title>Admin — Catsplash</title>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -30,6 +31,10 @@ tr:hover td{background:rgba(241,164,73,.03)}
 .btn-extend:hover{background:#1a3a1a;color:var(--green)}
 .mini-input{width:45px;padding:.15rem .25rem;font-size:.72rem;font-family:inherit;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:2px;text-align:center;margin-right:2px}
 .empty{color:#6a5040;font-style:italic;font-size:.85rem;padding:.5rem 0}
+.audit-data_access{color:var(--accent)}
+.audit-data_deletion{color:var(--red)}
+.audit-auth_success{color:var(--green)}
+.audit-auth_denied{color:var(--red)}
 .footer{margin-top:2rem;padding-top:.75rem;border-top:1px solid var(--border);font-size:.7rem;color:#5a4a3a;text-align:center}
 </style>
 </head>
@@ -61,17 +66,20 @@ tr:hover td{background:rgba(241,164,73,.03)}
 </td>
 <td class="actions">
 <form method="post" action="/admin" style="display:inline" onsubmit="return confirm('Kick {{.MAC}}?')">
+<input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
 <input type="hidden" name="action" value="kick">
 <input type="hidden" name="mac" value="{{.MAC}}">
 <button type="submit" class="btn btn-kick">Kick</button>
 </form>
 <form method="post" action="/admin" style="display:inline">
+<input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
 <input type="hidden" name="action" value="extend">
 <input type="hidden" name="mac" value="{{.MAC}}">
 <input type="number" name="minutes" value="30" min="1" class="mini-input" title="Minutos">
 <button type="submit" class="btn btn-extend">Ext</button>
 </form>
 <form method="post" action="/admin" style="display:inline">
+<input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
 <input type="hidden" name="action" value="limit">
 <input type="hidden" name="mac" value="{{.MAC}}">
 <input type="number" name="mb" value="500" min="0" class="mini-input" title="MB">
@@ -105,6 +113,7 @@ tr:hover td{background:rgba(241,164,73,.03)}
 <td class="bytes">{{if ne .QuotaLimit "∞"}}{{.QuotaUsed}}/{{.QuotaLimit}}{{else}}∞{{end}}</td>
 <td class="actions">
 <form method="post" action="/admin" style="display:inline">
+<input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
 <input type="hidden" name="action" value="limit">
 <input type="hidden" name="mac" value="{{.MAC}}">
 <input type="number" name="mb" value="500" min="0" class="mini-input" title="MB">
@@ -117,6 +126,28 @@ tr:hover td{background:rgba(241,164,73,.03)}
 </table>
 {{else}}
 <div class="empty">No hay clientes pendientes.</div>
+{{end}}
+
+<h2>Registro de Auditoría LOPDP ({{len .AuditLog}})</h2>
+{{if .AuditLog}}
+<table>
+<thead><tr>
+<th>Fecha</th><th>Acción</th><th>Sujeto</th><th>IP Solicitante</th><th>Detalles</th>
+</tr></thead>
+<tbody>
+{{range .AuditLog}}
+<tr>
+<td>{{.Timestamp | formatTime}}</td>
+<td><span class="audit-{{.Action}}">{{.Action}}</span></td>
+<td class="bytes">{{.SubjectMAC}}</td>
+<td class="bytes">{{.RequesterIP}}</td>
+<td class="bytes">{{.Details}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{else}}
+<div class="empty">No hay eventos de auditoría registrados.</div>
 {{end}}
 
 <div class="footer">catsplash &mdash; portal cautivo</div>

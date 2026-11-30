@@ -11,36 +11,45 @@ const (
 )
 
 type Client struct {
-	MAC           string
-	IP            string
-	State         string
-	ConnectedAt   int64
-	LastSeen      int64
-	BytesIn       int64
-	BytesOut      int64
-	MaxBytes      int64
-	DownloadSpeed string
-	UploadSpeed   string
+	MAC              string
+	IP               string
+	State            string
+	ConnectedAt      int64
+	LastSeen         int64
+	BytesIn          int64
+	BytesOut         int64
+	MaxBytes         int64
+	DownloadSpeed    string
+	UploadSpeed      string
+	ConsentGiven     bool
+	ConsentTimestamp int64
 }
 
 // UpsertClient inserts or updates a client record.
-func (db *DB) UpsertClient(mac, ip string) error {
+func (db *DB) UpsertClient(mac, ip string, consentGiven bool) error {
+	now := time.Now().Unix()
+	var consentTS interface{}
+	if consentGiven {
+		consentTS = now
+	}
 	_, err := db.Conn.Exec(`
-		INSERT INTO clients (mac, ip, last_seen)
-		VALUES (?, ?, ?)
-		ON CONFLICT(mac) DO UPDATE SET ip = ?, last_seen = ?`,
-		mac, ip, time.Now().Unix(), ip, time.Now().Unix())
+		INSERT INTO clients (mac, ip, last_seen, consent_given, consent_timestamp)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(mac) DO UPDATE SET ip = ?, last_seen = ?, consent_given = ?, consent_timestamp = ?`,
+		mac, ip, now, consentGiven, consentTS, ip, now, consentGiven, consentTS)
 	return err
 }
 
 // GetClient retrieves a client by MAC address.
 func (db *DB) GetClient(mac string) (*Client, error) {
 	c := &Client{}
-	var connAt, lastSeen sql.NullInt64
+	var connAt, lastSeen, consentTS sql.NullInt64
 	err := db.Conn.QueryRow(`
-		SELECT mac, ip, state, connected_at, last_seen, bytes_in, bytes_out, max_bytes, download_speed, upload_speed
+		SELECT mac, ip, state, connected_at, last_seen, bytes_in, bytes_out, max_bytes, download_speed, upload_speed,
+		       consent_given, consent_timestamp
 		FROM clients WHERE mac = ?`, mac).
-		Scan(&c.MAC, &c.IP, &c.State, &connAt, &lastSeen, &c.BytesIn, &c.BytesOut, &c.MaxBytes, &c.DownloadSpeed, &c.UploadSpeed)
+		Scan(&c.MAC, &c.IP, &c.State, &connAt, &lastSeen, &c.BytesIn, &c.BytesOut, &c.MaxBytes, &c.DownloadSpeed, &c.UploadSpeed,
+			&c.ConsentGiven, &consentTS)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -49,6 +58,7 @@ func (db *DB) GetClient(mac string) (*Client, error) {
 	}
 	c.ConnectedAt = connAt.Int64
 	c.LastSeen = lastSeen.Int64
+	c.ConsentTimestamp = consentTS.Int64
 	return c, nil
 }
 
@@ -60,7 +70,7 @@ func (db *DB) ListAuthenticated() ([]*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var clients []*Client
 	for rows.Next() {
@@ -84,7 +94,7 @@ func (db *DB) ListAll() ([]*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var clients []*Client
 	for rows.Next() {
@@ -165,6 +175,45 @@ func (db *DB) UpdateBandwidth(mac, downloadSpeed, uploadSpeed string) error {
 		SET download_speed = ?, upload_speed = ?
 		WHERE mac = ?`,
 		downloadSpeed, uploadSpeed, mac)
+	return err
+}
+
+// GetClientBySessionToken retrieves a client by session token (from catsplash_nonce cookie).
+func (db *DB) GetClientBySessionToken(token string) (*Client, error) {
+	if token == "" {
+		return nil, nil
+	}
+	c := &Client{}
+	var connAt, lastSeen, consentTS sql.NullInt64
+	err := db.Conn.QueryRow(`
+		SELECT mac, ip, state, connected_at, last_seen, bytes_in, bytes_out, max_bytes, download_speed, upload_speed,
+		       consent_given, consent_timestamp
+		FROM clients WHERE session_token = ?`, token).
+		Scan(&c.MAC, &c.IP, &c.State, &connAt, &lastSeen, &c.BytesIn, &c.BytesOut, &c.MaxBytes, &c.DownloadSpeed, &c.UploadSpeed,
+			&c.ConsentGiven, &consentTS)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.ConnectedAt = connAt.Int64
+	c.LastSeen = lastSeen.Int64
+	c.ConsentTimestamp = consentTS.Int64
+	return c, nil
+}
+
+// SetSessionToken stores the session token for a client after successful auth.
+func (db *DB) SetSessionToken(mac, token string) error {
+	_, err := db.Conn.Exec(`
+		UPDATE clients SET session_token = ? WHERE mac = ?`,
+		token, mac)
+	return err
+}
+
+// DeleteClient removes a client record completely from the database.
+func (db *DB) DeleteClient(mac string) error {
+	_, err := db.Conn.Exec(`DELETE FROM clients WHERE mac = ?`, mac)
 	return err
 }
 

@@ -18,7 +18,7 @@ func (s *Server) handlePortal(w http.ResponseWriter, r *http.Request) {
 			Value:    nonce,
 			Path:     "/",
 			HttpOnly: true,
-			// SameSite Lax helps with some mobile browsers
+			Secure:   true,
 			SameSite: http.SameSiteLaxMode,
 		})
 	}

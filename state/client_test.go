@@ -7,19 +7,19 @@ import (
 
 func TestClientOperations(t *testing.T) {
 	dbPath := "test_ops.db"
-	defer os.Remove(dbPath)
+	defer func() { _ = os.Remove(dbPath) }()
 
 	db, err := Open(dbPath)
 	if err != nil {
 		t.Fatalf("Open failed: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	mac := "00:11:22:33:44:55"
 	ip := "192.168.1.10"
 
 	// Upsert
-	if err := db.UpsertClient(mac, ip); err != nil {
+	if err := db.UpsertClient(mac, ip, true); err != nil {
 		t.Fatalf("Upsert failed: %v", err)
 	}
 
@@ -72,7 +72,7 @@ func TestAddTrafficCumulative(t *testing.T) {
 	}
 	defer db.Close()
 	mac, ip := "aa:bb:cc:dd:ee:ff", "192.168.1.20"
-	db.UpsertClient(mac, ip)
+	db.UpsertClient(mac, ip, true)
 	db.Authenticate(mac, ip)
 
 	check := func(rIn, rOut, wIn, wOut int64) {
@@ -111,7 +111,7 @@ func TestAddTrafficUpdatesLastSeen(t *testing.T) {
 	}
 	defer db.Close()
 	mac := "aa:bb:cc:00:00:01"
-	if err := db.UpsertClient(mac, "10.0.0.2"); err != nil {
+	if err := db.UpsertClient(mac, "10.0.0.2", true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Conn.Exec("UPDATE clients SET last_seen = 1 WHERE mac = ?", mac); err != nil {

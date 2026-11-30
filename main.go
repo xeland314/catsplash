@@ -31,7 +31,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to open database: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	// 3. Initialize firewall
 	fw := firewall.New(cfg.Iface, cfg.WanIface, nil)
@@ -61,7 +61,8 @@ func main() {
 		portalIP = u.Hostname()
 	}
 	if err := fw.SetupRedirect(portalIP, cfg.PortalPort); err != nil {
-		log.Printf("Warning: failed to setup redirect to %s: %v", portalIP, err)
+		// #nosec G706
+		log.Printf("Warning: failed to setup redirect to %s: %v", portalIP, err) // lopdp:ignore — portalIP is config, not user PII
 	}
 
 	// 4.5 Restore firewall rules for clients still authenticated in the DB
@@ -79,7 +80,7 @@ func main() {
 
 	// 5. Start Session Reaper
 	reaper := state.NewReaper(db, cfg.SessionTimeout, cfg.IdleTimeout, func(mac, ip string) error {
-		log.Printf("Expiring session for %s (%s)", mac, ip)
+		log.Printf("Expiring session for %s (%s)", state.MaskMAC(mac), state.MaskIP(ip))
 		return fw.BlockClient(mac, ip)
 	})
 	go reaper.Start(10 * time.Second)
@@ -110,18 +111,18 @@ func main() {
 				// Update database
 				totalIn, totalOut, err := db.AddTraffic(c.MAC, stat.BytesIn, stat.BytesOut)
 				if err != nil {
-					log.Printf("Error updating traffic for %s: %v", c.MAC, err)
+					log.Printf("Error updating traffic for %s: %v", state.MaskMAC(c.MAC), err)
 					continue
 				}
 
 				// Check data limit against cumulative usage
 				totalBytes := totalIn + totalOut
 				if c.MaxBytes > 0 && totalBytes >= c.MaxBytes {
-					log.Printf("Client %s (%s) exceeded data quota (%d >= %d bytes). Expiring session...", c.MAC, c.IP, totalBytes, c.MaxBytes)
+					log.Printf("Client %s (%s) exceeded data quota (%d >= %d bytes). Expiring session...", state.MaskMAC(c.MAC), state.MaskIP(c.IP), totalBytes, c.MaxBytes)
 					if err := fw.BlockClient(c.MAC, c.IP); err != nil {
 						log.Printf("Error blocking client: %v", err)
 					}
-					db.Deauthenticate(c.MAC)
+					_ = db.Deauthenticate(c.MAC)
 				}
 			}
 		}
@@ -130,6 +131,7 @@ func main() {
 	// 6. Start Web Server
 	srv := server.New(cfg, db, fw)
 	go func() {
+		// #nosec G706
 		log.Printf("Starting portal server on :%d", cfg.PortalPort)
 		if err := srv.Start(); err != nil {
 			log.Fatalf("Server failed: %v", err)

@@ -6,8 +6,10 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/BurntSushi/toml"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // minAdminPassLen is the minimum length of admin_pass for the admin panel to be enabled.
@@ -72,7 +74,7 @@ func Load(path string, args []string) (*Config, error) {
 	}
 
 	// Disable the admin panel when the password is the old public default or too short.
-	if cfg.AdminPass != "" {
+	if cfg.AdminPass != "" && !strings.HasPrefix(cfg.AdminPass, "$2") {
 		switch {
 		case cfg.AdminPass == legacyAdminPass:
 			log.Printf("WARNING: admin panel disabled: admin_pass is the old default password; set a new one (>= %d chars) in config.toml", minAdminPassLen)
@@ -83,5 +85,26 @@ func Load(path string, args []string) (*Config, error) {
 		}
 	}
 
+	if err := hashAdminPassword(cfg); err != nil {
+		return nil, err
+	}
+
 	return cfg, nil
+}
+
+// hashAdminPassword replaces the plaintext admin password with its bcrypt hash.
+// If the password is already a bcrypt hash (starts with "$2"), it is left as-is.
+func hashAdminPassword(cfg *Config) error {
+	if cfg.AdminPass == "" {
+		return nil
+	}
+	if strings.HasPrefix(cfg.AdminPass, "$2") {
+		return nil
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(cfg.AdminPass), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("failed to hash admin password: %w", err)
+	}
+	cfg.AdminPass = string(hash)
+	return nil
 }

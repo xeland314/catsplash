@@ -14,7 +14,7 @@ import (
 func TestHandlers(t *testing.T) {
 	// Setup dependencies
 	dbPath := "test_server.db"
-	defer os.Remove(dbPath)
+	defer func() { _ = os.Remove(dbPath) }()
 	db, _ := state.Open(dbPath)
 	
 	fw := firewall.New("wlan0", "eth0", nil)
