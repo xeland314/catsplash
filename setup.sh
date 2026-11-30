@@ -85,10 +85,10 @@ wizard() {
     echo -e "${BLUE}[1/6] Instalando dependencias del sistema...${NC}"
     if [ -f /etc/debian_version ]; then
         apt-get update -qq
-        apt-get install -y hostapd dnsmasq iptables conntrack gcc make golang sqlite3 >/dev/null 2>&1
+        apt-get install -y hostapd dnsmasq iptables conntrack make golang sqlite3 >/dev/null 2>&1
         echo -e "${GREEN}[OK] Dependencias instaladas.${NC}\n"
     else
-        echo -e "${YELLOW}[ADVERTENCIA] Sistema operativo no basado en Debian. Instale hostapd, dnsmasq, iptables, conntrack, gcc, make, golang y sqlite3 manualmente.${NC}\n"
+        echo -e "${YELLOW}[ADVERTENCIA] Sistema operativo no basado en Debian. Instale hostapd, dnsmasq, iptables, conntrack, make, golang y sqlite3 manualmente.${NC}\n"
     fi
 
     # 2. Selección de Interfaces de Red
@@ -183,7 +183,7 @@ wizard() {
         if [ $? -eq 0 ] && [ -f "$BIN_DIR/catsplash" ] && [ -f "$BIN_DIR/catsctl" ]; then
             echo -e "${GREEN}[OK] Binarios compilados con éxito.${NC}\n"
         else
-            echo -e "${RED}[ERROR] Falló la compilación. Verifique la instalación de Go y gcc.${NC}"
+            echo -e "${RED}[ERROR] Falló la compilación. Verifique la instalación de Go.${NC}"
             exit 1
         fi
     else

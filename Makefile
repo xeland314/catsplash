@@ -7,8 +7,8 @@ LDFLAGS=-s -w
 build:
 	mkdir -p $(BIN_DIR)
 	rm -f $(BINARY) $(CTL_BINARY) catsctl/main
-	CGO_ENABLED=1 go build -o $(BINARY) $(GOFILES)
-	CGO_ENABLED=1 go build -o $(CTL_BINARY) catsctl/main.go
+	CGO_ENABLED=0 go build -o $(BINARY) $(GOFILES)
+	CGO_ENABLED=0 go build -o $(CTL_BINARY) catsctl/main.go
 
 test:
 	go test -v ./...

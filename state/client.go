@@ -129,13 +129,21 @@ func (db *DB) AddTraffic(mac string, rawIn, rawOut int64) (totalIn, totalOut int
 	if err != nil {
 		return 0, 0, err
 	}
-	bIn += counterDelta(rawIn, lIn)
-	bOut += counterDelta(rawOut, lOut)
+	dIn := counterDelta(rawIn, lIn)
+	dOut := counterDelta(rawOut, lOut)
+	bIn += dIn
+	bOut += dOut
 	if _, err = tx.Exec(`
 		UPDATE clients
 		SET bytes_in = ?, bytes_out = ?, last_counter_in = ?, last_counter_out = ?
 		WHERE mac = ?`, bIn, bOut, rawIn, rawOut, mac); err != nil {
 		return 0, 0, err
+	}
+	// Any traffic counts as activity for the idle timeout.
+	if dIn+dOut > 0 {
+		if _, err = tx.Exec(`UPDATE clients SET last_seen = ? WHERE mac = ?`, time.Now().Unix(), mac); err != nil {
+			return 0, 0, err
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return 0, 0, err

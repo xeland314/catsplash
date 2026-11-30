@@ -103,3 +103,32 @@ func TestAddTrafficCumulative(t *testing.T) {
 		t.Error("expected error for unknown client")
 	}
 }
+
+func TestAddTrafficUpdatesLastSeen(t *testing.T) {
+	db, err := Open(t.TempDir() + "/ls.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	mac := "aa:bb:cc:00:00:01"
+	if err := db.UpsertClient(mac, "10.0.0.2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Conn.Exec("UPDATE clients SET last_seen = 1 WHERE mac = ?", mac); err != nil {
+		t.Fatal(err)
+	}
+	// No traffic: last_seen untouched.
+	if _, _, err := db.AddTraffic(mac, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := db.GetClient(mac); c.LastSeen != 1 {
+		t.Fatalf("last_seen changed without traffic: %d", c.LastSeen)
+	}
+	// Traffic: last_seen refreshed.
+	if _, _, err := db.AddTraffic(mac, 100, 50); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := db.GetClient(mac); c.LastSeen <= 1 {
+		t.Fatalf("last_seen not refreshed: %d", c.LastSeen)
+	}
+}

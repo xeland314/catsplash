@@ -43,6 +43,15 @@ func main() {
 	// Ensure cleanup on exit
 	defer func() {
 		log.Println("Cleaning up firewall rules...")
+		// Remove per-client rules too; DB state is kept so they are
+		// restored on the next start.
+		if clients, err := db.ListAuthenticated(); err == nil {
+			for _, c := range clients {
+				fw.BlockClient(c.MAC, c.IP)
+			}
+		} else {
+			log.Printf("Warning: could not list clients for cleanup: %v", err)
+		}
 		fw.Teardown()
 	}()
 
