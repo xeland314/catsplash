@@ -9,7 +9,7 @@
 - Gestión de sesiones y clientes con SQLite, expiración por tiempo absoluto e inactividad.
 - Herramienta de control `catsctl` para revisar estado, listar clientes y gestionar sesiones.
 - Instalador guiado con `setup.sh` que prepara hostapd, dnsmasq, reglas de firewall y la configuración del sistema.
-- Panel de administración con contraseña:
+- Panel de administración con contraseña (`/admin`). Está deshabilitado hasta que se configure `admin_pass` con al menos 12 caracteres; el instalador genera una contraseña aleatoria y la muestra al finalizar. Contraseñas vacías, de menos de 12 caracteres o la antigua `catsplash` dejan el panel deshabilitado:
 
 ![admin_panel](assets/admin_panel.jpg)
 
@@ -26,7 +26,7 @@ Cliente Wi‑Fi ──> Punto de Acceso (hostapd) ──> Catsplash
 ## Requerimientos
 - Linux con privilegios de root.
 - Debian/Ubuntu recomendado para el asistente de instalación.
-- Dependencias del sistema: `hostapd`, `dnsmasq`, `iptables`, `gcc`, `make`, `sqlite3` y Go 1.26+.
+- Dependencias del sistema: `hostapd`, `dnsmasq`, `iptables`, `conntrack`, `gcc`, `make`, `sqlite3` y Go 1.26+.
 - Compilador compatible con CGO, ya que el driver de SQLite requiere compilación nativa.
 
 ## Instalación
@@ -51,7 +51,9 @@ sudo ./bin/catsctl list
 
 
 ## Configuración
-El asistente crea un archivo de configuración en `/opt/catsplash/config.toml` y una base de datos en `/opt/catsplash/catsplash.db`. Si prefieres ajustar manualmente el entorno, puedes editar la configuración generada y reiniciar el servicio.
+El asistente crea un archivo de configuración en `/opt/catsplash/config.toml` (permisos `600`) y una base de datos en `/opt/catsplash/catsplash.db`. Si prefieres ajustar manualmente el entorno, puedes editar la configuración generada y reiniciar el servicio.
+
+El panel de administración (`/admin`) solo se habilita si `admin_user` y `admin_pass` están configurados. El instalador escribe `admin_user = "admin"` y una `admin_pass` aleatoria, y la muestra una vez al terminar: guárdala. La contraseña debe tener al menos 12 caracteres; si no la cumple, el panel queda deshabilitado y se registra una advertencia en el log. Para generar otra manualmente: `openssl rand -base64 18`.
 
 ## Performance
 

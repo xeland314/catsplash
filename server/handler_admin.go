@@ -5,7 +5,9 @@ import (
 	"crypto/subtle"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -44,9 +46,47 @@ func (s *Server) requireAuth(w http.ResponseWriter) {
 	http.Error(w, "Unauthorized", http.StatusUnauthorized)
 }
 
+// sameOrigin reports whether the request's Origin (or, when Origin is absent,
+// Referer) host matches the host the request was sent to.
+func sameOrigin(r *http.Request) bool {
+	src := r.Header.Get("Origin")
+	if src == "" {
+		src = r.Header.Get("Referer")
+	}
+	if src == "" {
+		return false
+	}
+	u, err := url.Parse(src)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Host, r.Host)
+}
+
 func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
-	action := r.URL.Query().Get("action")
-	mac := r.URL.Query().Get("mac")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("Cache-Control", "no-store")
+
+	// State changes are only accepted via POST from the same origin. GET
+	// requests always just render the list, so cross-site <img>/<a> tags
+	// cannot trigger admin actions.
+	if r.Method == http.MethodPost {
+		if !sameOrigin(r) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		s.applyAdminAction(w, r)
+		return
+	}
+
+	s.renderAdmin(w)
+}
+
+// applyAdminAction handles a POST action. It always ends the response (redirect
+// or error); if the action is unknown it falls through to rendering the list.
+func (s *Server) applyAdminAction(w http.ResponseWriter, r *http.Request) {
+	action := r.PostFormValue("action")
+	mac := r.PostFormValue("mac")
 
 	if mac != "" {
 		switch action {
@@ -71,7 +111,7 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			return
 
 		case "extend":
-			minutesStr := r.URL.Query().Get("minutes")
+			minutesStr := r.PostFormValue("minutes")
 			minutes, err := strconv.Atoi(minutesStr)
 			if err != nil || minutes <= 0 {
 				minutes = 30
@@ -90,7 +130,7 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			return
 
 		case "limit":
-			mbStr := r.URL.Query().Get("mb")
+			mbStr := r.PostFormValue("mb")
 			mb, err := strconv.ParseInt(mbStr, 10, 64)
 			if err != nil || mb < 0 {
 				mb = 0
@@ -105,6 +145,10 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	s.renderAdmin(w)
+}
+
+func (s *Server) renderAdmin(w http.ResponseWriter) {
 	clients, err := s.db.ListAll()
 	if err != nil {
 		http.Error(w, "Error listing clients", http.StatusInternalServerError)
@@ -173,17 +217,17 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 type clientView struct {
-	MAC        string
-	IP         string
-	State      string
+	MAC         string
+	IP          string
+	State       string
 	ConnectedAt string
-	ExpiresIn  string
-	DataIn     string
-	DataOut    string
-	Total      string
-	QuotaUsed  string
-	QuotaLimit string
-	QuotaPct   int
+	ExpiresIn   string
+	DataIn      string
+	DataOut     string
+	Total       string
+	QuotaUsed   string
+	QuotaLimit  string
+	QuotaPct    int
 }
 
 func formatBytes(b int64) string {
@@ -198,5 +242,3 @@ func formatBytes(b int64) string {
 	}
 	return strconv.FormatFloat(float64(b)/float64(div), 'f', 2, 64) + " " + string("KMGTPE"[exp]) + "iB"
 }
-
-

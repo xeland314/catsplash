@@ -33,13 +33,15 @@ func (f *Firewall) Init() error {
 		return fmt.Errorf("failed to set default DROP in FORWARD: %w", err)
 	}
 
-	// 5. Allow established/related traffic (important for NAT)
-	f.exec.Execute("iptables", "-I", "FORWARD", "1", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
+	// 5. Allow established/related return traffic towards the AP interface only.
+	// Restricting to "-o iface" ensures client->WAN packets of a blocked client
+	// are not accepted by this rule (they must match a per-client rule).
+	f.exec.Execute("iptables", "-D", "FORWARD", "-o", f.iface, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
+	f.exec.Execute("iptables", "-I", "FORWARD", "1", "-o", f.iface, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
 
-	// 6. Allow DHCP and DNS
-	f.exec.Execute("iptables", "-I", "FORWARD", "1", "-i", f.iface, "-p", "udp", "--dport", "67:68", "-j", "ACCEPT")
-	f.exec.Execute("iptables", "-I", "FORWARD", "1", "-i", f.iface, "-p", "udp", "--dport", "53", "-j", "ACCEPT")
-	f.exec.Execute("iptables", "-I", "FORWARD", "1", "-i", f.iface, "-p", "tcp", "--dport", "53", "-j", "ACCEPT")
+	// 6. Clean up stale rules left by older versions (upgrades). Errors ignored.
+	// DNS/DHCP are served locally by dnsmasq (INPUT chain); they must never be forwarded.
+	f.deleteLegacyForwardRules()
 
 	// 7. Setup root qdisc for QoS
 	f.ensureQdisc()
@@ -56,5 +58,17 @@ func (f *Firewall) Teardown() {
 	f.exec.Execute("iptables", "-t", "nat", "-X", "CATS_PREROUTING")
 	f.exec.Execute("iptables", "-t", "nat", "-D", "POSTROUTING", "-o", f.wanIface, "-j", "MASQUERADE")
 	f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-j", "DROP")
+	f.exec.Execute("iptables", "-D", "FORWARD", "-o", f.iface, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
+	f.deleteLegacyForwardRules()
+}
+
+// deleteLegacyForwardRules removes rules installed by older versions: the
+// unrestricted ESTABLISHED,RELATED accept and the FORWARD ACCEPT rules for
+// DHCP/DNS (which allowed unauthenticated clients to reach any host on port 53).
+// Errors are ignored since the rules normally do not exist.
+func (f *Firewall) deleteLegacyForwardRules() {
 	f.exec.Execute("iptables", "-D", "FORWARD", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
+	f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-p", "udp", "--dport", "67:68", "-j", "ACCEPT")
+	f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-p", "udp", "--dport", "53", "-j", "ACCEPT")
+	f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-p", "tcp", "--dport", "53", "-j", "ACCEPT")
 }

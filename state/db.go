@@ -36,6 +36,8 @@ func Open(path string) (*DB, error) {
 	db.Exec("ALTER TABLE clients ADD COLUMN max_bytes INTEGER DEFAULT 0")
 	db.Exec("ALTER TABLE clients ADD COLUMN download_speed TEXT DEFAULT ''")
 	db.Exec("ALTER TABLE clients ADD COLUMN upload_speed TEXT DEFAULT ''")
+	db.Exec("ALTER TABLE clients ADD COLUMN last_counter_in INTEGER DEFAULT 0")
+	db.Exec("ALTER TABLE clients ADD COLUMN last_counter_out INTEGER DEFAULT 0")
 
 	return &DB{Conn: db}, nil
 }

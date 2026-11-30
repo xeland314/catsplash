@@ -55,6 +55,19 @@ func main() {
 		log.Printf("Warning: failed to setup redirect to %s: %v", portalIP, err)
 	}
 
+	// 4.5 Restore firewall rules for clients still authenticated in the DB
+	// (e.g. after a restart). handleAuth treats already-authenticated clients
+	// as a no-op, so without this they would be stuck without connectivity.
+	if clients, err := db.ListAuthenticated(); err != nil {
+		log.Printf("Warning: could not list authenticated clients to restore: %v", err)
+	} else {
+		for _, c := range clients {
+			if err := fw.AllowClient(c.MAC, c.IP); err != nil {
+				log.Printf("Warning: failed to restore rules for %s (%s): %v", c.MAC, c.IP, err)
+			}
+		}
+	}
+
 	// 5. Start Session Reaper
 	reaper := state.NewReaper(db, cfg.SessionTimeout, cfg.IdleTimeout, func(mac, ip string) error {
 		log.Printf("Expiring session for %s (%s)", mac, ip)
@@ -86,12 +99,14 @@ func main() {
 				}
 
 				// Update database
-				if err := db.UpdateTraffic(c.MAC, stat.BytesIn, stat.BytesOut); err != nil {
+				totalIn, totalOut, err := db.AddTraffic(c.MAC, stat.BytesIn, stat.BytesOut)
+				if err != nil {
 					log.Printf("Error updating traffic for %s: %v", c.MAC, err)
+					continue
 				}
 
-				// Check data limit
-				totalBytes := stat.BytesIn + stat.BytesOut
+				// Check data limit against cumulative usage
+				totalBytes := totalIn + totalOut
 				if c.MaxBytes > 0 && totalBytes >= c.MaxBytes {
 					log.Printf("Client %s (%s) exceeded data quota (%d >= %d bytes). Expiring session...", c.MAC, c.IP, totalBytes, c.MaxBytes)
 					if err := fw.BlockClient(c.MAC, c.IP); err != nil {

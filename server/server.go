@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"time"
 
 	"github.com/xeland314/catsplash/config"
 	"github.com/xeland314/catsplash/firewall"
@@ -43,5 +44,14 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/auth", s.handleAuth)
 	mux.HandleFunc("/", s.handleRedirect) // Catch-all for intercepcion
 
-	return http.ListenAndServe(fmt.Sprintf(":%d", s.cfg.PortalPort), s.logMiddleware(mux))
+	srv := &http.Server{
+		Addr:              fmt.Sprintf(":%d", s.cfg.PortalPort),
+		Handler:           s.logMiddleware(mux),
+		ReadHeaderTimeout: 10 * time.Second, // slowloris hardening for WiFi clients
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 16,
+	}
+	return srv.ListenAndServe()
 }

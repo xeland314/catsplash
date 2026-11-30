@@ -110,6 +110,46 @@ func (db *DB) UpdateTraffic(mac string, bytesIn, bytesOut int64) error {
 	return err
 }
 
+// AddTraffic accumulates firewall counter readings into the cumulative
+// bytes_in/bytes_out totals. rawIn/rawOut are the absolute iptables counter
+// values; the delta against the last seen reading is added (a lower reading
+// means the counters were reset, so the raw value itself is the delta).
+// It returns the new cumulative totals.
+func (db *DB) AddTraffic(mac string, rawIn, rawOut int64) (totalIn, totalOut int64, err error) {
+	tx, err := db.Conn.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+
+	var bIn, bOut, lIn, lOut int64
+	err = tx.QueryRow(`
+		SELECT COALESCE(bytes_in,0), COALESCE(bytes_out,0), COALESCE(last_counter_in,0), COALESCE(last_counter_out,0)
+		FROM clients WHERE mac = ?`, mac).Scan(&bIn, &bOut, &lIn, &lOut)
+	if err != nil {
+		return 0, 0, err
+	}
+	bIn += counterDelta(rawIn, lIn)
+	bOut += counterDelta(rawOut, lOut)
+	if _, err = tx.Exec(`
+		UPDATE clients
+		SET bytes_in = ?, bytes_out = ?, last_counter_in = ?, last_counter_out = ?
+		WHERE mac = ?`, bIn, bOut, rawIn, rawOut, mac); err != nil {
+		return 0, 0, err
+	}
+	if err = tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	return bIn, bOut, nil
+}
+
+func counterDelta(raw, last int64) int64 {
+	if raw >= last {
+		return raw - last
+	}
+	return raw
+}
+
 // UpdateBandwidth updates the bandwidth limits for a client.
 func (db *DB) UpdateBandwidth(mac, downloadSpeed, uploadSpeed string) error {
 	_, err := db.Conn.Exec(`

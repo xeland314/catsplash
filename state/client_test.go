@@ -60,3 +60,46 @@ func TestClientOperations(t *testing.T) {
 		t.Errorf("expected pending after deauth, got: %s", c.State)
 	}
 }
+
+func TestAddTrafficCumulative(t *testing.T) {
+	dbPath := "test_addtraffic.db"
+	defer os.Remove(dbPath)
+	defer os.Remove(dbPath + "-wal")
+	defer os.Remove(dbPath + "-shm")
+	db, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	mac, ip := "aa:bb:cc:dd:ee:ff", "192.168.1.20"
+	db.UpsertClient(mac, ip)
+	db.Authenticate(mac, ip)
+
+	check := func(rIn, rOut, wIn, wOut int64) {
+		t.Helper()
+		in, out, err := db.AddTraffic(mac, rIn, rOut)
+		if err != nil || in != wIn || out != wOut {
+			t.Fatalf("AddTraffic(%d,%d) = %d,%d,%v; want %d,%d", rIn, rOut, in, out, err, wIn, wOut)
+		}
+	}
+	check(100, 50, 100, 50)
+	check(250, 80, 250, 80)
+	check(250, 80, 250, 80)
+	// counter reset (e.g. rules re-created)
+	check(10, 5, 260, 85)
+	check(30, 5, 280, 85)
+
+	// Authenticate resets baselines: next reading counts in full
+	db.Authenticate(mac, ip)
+	check(7, 3, 287, 88)
+	db.Deauthenticate(mac)
+	check(4, 1, 291, 89)
+
+	c, _ := db.GetClient(mac)
+	if c.BytesIn != 291 || c.BytesOut != 89 {
+		t.Errorf("unexpected stored totals: %+v", c)
+	}
+	if _, _, err := db.AddTraffic("00:00:00:00:00:00", 1, 1); err == nil {
+		t.Error("expected error for unknown client")
+	}
+}

@@ -24,7 +24,7 @@ redirect_url = "http://localhost:9090/portal"
 download_speed = "5mbit"
 upload_speed = "2mbit"
 admin_user = "root"
-admin_pass = "secret"
+admin_pass = "correct-horse-battery"
 `
 	if _, err := tmpFile.Write([]byte(content)); err != nil {
 		t.Fatalf("failed to write to temp file: %v", err)
@@ -79,6 +79,54 @@ func TestLoadDefault(t *testing.T) {
 	}
 	if cfg.PortalPort != 8080 {
 		t.Errorf("expected default portal_port 8080, got %d", cfg.PortalPort)
+	}
+	if cfg.AdminUser != "" || cfg.AdminPass != "" {
+		t.Errorf("expected admin panel disabled by default, got user %q pass %q", cfg.AdminUser, cfg.AdminPass)
+	}
+}
+
+func loadWithAdminPass(t *testing.T, pass string) *Config {
+	t.Helper()
+	cfgPath := t.TempDir() + "/config.toml"
+	content := "admin_user = \"admin\"\nadmin_pass = \"" + pass + "\"\n"
+	if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
+		t.Fatalf("failed to write config file: %v", err)
+	}
+	cfg, err := Load(cfgPath, []string{})
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	return cfg
+}
+
+func TestLoadDisablesLegacyDefaultAdminPass(t *testing.T) {
+	cfg := loadWithAdminPass(t, "catsplash")
+	if cfg.AdminPass != "" {
+		t.Errorf("expected legacy default admin_pass to be cleared, got %q", cfg.AdminPass)
+	}
+}
+
+func TestLoadDisablesShortAdminPass(t *testing.T) {
+	cfg := loadWithAdminPass(t, "abcdefghijk") // 11 chars
+	if cfg.AdminPass != "" {
+		t.Errorf("expected 11-char admin_pass to be cleared, got %q", cfg.AdminPass)
+	}
+}
+
+func TestLoadKeepsMinLengthAdminPass(t *testing.T) {
+	cfg := loadWithAdminPass(t, "abcdefghijkl") // exactly 12 chars
+	if cfg.AdminPass != "abcdefghijkl" {
+		t.Errorf("expected 12-char admin_pass to be kept, got %q", cfg.AdminPass)
+	}
+	if cfg.AdminUser != "admin" {
+		t.Errorf("expected admin_user admin, got %q", cfg.AdminUser)
+	}
+}
+
+func TestLoadKeepsStrongAdminPass(t *testing.T) {
+	cfg := loadWithAdminPass(t, "correct-horse-battery")
+	if cfg.AdminPass != "correct-horse-battery" {
+		t.Errorf("expected strong admin_pass to be kept, got %q", cfg.AdminPass)
 	}
 }
 
