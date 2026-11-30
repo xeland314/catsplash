@@ -47,7 +47,9 @@ func main() {
 		// restored on the next start.
 		if clients, err := db.ListAuthenticated(); err == nil {
 			for _, c := range clients {
-				fw.BlockClient(c.MAC, c.IP)
+				if err := fw.BlockClient(c.MAC, c.IP); err != nil {
+					log.Printf("Warning: cleanup failed for %s: %v", state.MaskMAC(c.MAC), err)
+				}
 			}
 		} else {
 			log.Printf("Warning: could not list clients for cleanup: %v", err)

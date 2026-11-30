@@ -123,7 +123,9 @@ func TestInitEstablishedRestrictedToIface(t *testing.T) {
 func TestBlockClientFlushesConntrack(t *testing.T) {
 	mock := &MockExecutor{}
 	fw := New("wlan0", "eth0", mock)
-	fw.BlockClient("00:11:22:33:44:55", "192.168.1.50")
+	if err := fw.BlockClient("00:11:22:33:44:55", "192.168.1.50"); err != nil {
+		t.Fatal(err)
+	}
 	for _, e := range []string{"conntrack -D -s 192.168.1.50", "conntrack -D -d 192.168.1.50"} {
 		if !slices.Contains(mock.Commands, e) {
 			t.Errorf("expected %q", e)

@@ -130,7 +130,7 @@ func (db *DB) AddTraffic(mac string, rawIn, rawOut int64) (totalIn, totalOut int
 	if err != nil {
 		return 0, 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	var bIn, bOut, lIn, lOut int64
 	err = tx.QueryRow(`

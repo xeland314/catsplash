@@ -63,17 +63,21 @@ func TestClientOperations(t *testing.T) {
 
 func TestAddTrafficCumulative(t *testing.T) {
 	dbPath := "test_addtraffic.db"
-	defer os.Remove(dbPath)
-	defer os.Remove(dbPath + "-wal")
-	defer os.Remove(dbPath + "-shm")
+	defer func() { _ = os.Remove(dbPath) }()
+	defer func() { _ = os.Remove(dbPath + "-wal") }()
+	defer func() { _ = os.Remove(dbPath + "-shm") }()
 	db, err := Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	mac, ip := "aa:bb:cc:dd:ee:ff", "192.168.1.20"
-	db.UpsertClient(mac, ip, true)
-	db.Authenticate(mac, ip)
+	if err := db.UpsertClient(mac, ip, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Authenticate(mac, ip); err != nil {
+		t.Fatal(err)
+	}
 
 	check := func(rIn, rOut, wIn, wOut int64) {
 		t.Helper()
@@ -90,9 +94,13 @@ func TestAddTrafficCumulative(t *testing.T) {
 	check(30, 5, 280, 85)
 
 	// Authenticate resets baselines: next reading counts in full
-	db.Authenticate(mac, ip)
+	if err := db.Authenticate(mac, ip); err != nil {
+		t.Fatal(err)
+	}
 	check(7, 3, 287, 88)
-	db.Deauthenticate(mac)
+	if err := db.Deauthenticate(mac); err != nil {
+		t.Fatal(err)
+	}
 	check(4, 1, 291, 89)
 
 	c, _ := db.GetClient(mac)
@@ -109,7 +117,7 @@ func TestAddTrafficUpdatesLastSeen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	mac := "aa:bb:cc:00:00:01"
 	if err := db.UpsertClient(mac, "10.0.0.2", true); err != nil {
 		t.Fatal(err)
