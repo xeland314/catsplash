@@ -59,11 +59,13 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/", s.handleRedirect) // Catch-all for intercepcion
 
 	srv := &http.Server{
-		Addr:         fmt.Sprintf(":%d", s.cfg.PortalPort),
-		Handler:      s.logMiddleware(mux),
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
-		IdleTimeout:  120 * time.Second,
+		Addr:              fmt.Sprintf(":%d", s.cfg.PortalPort),
+		Handler:           s.logMiddleware(mux),
+		ReadHeaderTimeout: 10 * time.Second, // slowloris hardening for WiFi clients
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 16,
 	}
 	return srv.ListenAndServe()
 }

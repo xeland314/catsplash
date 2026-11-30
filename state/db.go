@@ -5,7 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 
-	_ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
 )
 
 //go:embed schema.sql
@@ -17,7 +17,7 @@ type DB struct {
 
 // Open initializes the SQLite database at the given path.
 func Open(path string) (*DB, error) {
-	db, err := sql.Open("sqlite3", path+"?_journal_mode=WAL")
+	db, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
@@ -43,6 +43,10 @@ func Open(path string) (*DB, error) {
 
 	// Dynamic column migration for ARCO+ session token
 	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN session_token TEXT DEFAULT NULL")
+
+	// Baselines for cumulative traffic accounting (robust to counter resets)
+	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN last_counter_in INTEGER DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE clients ADD COLUMN last_counter_out INTEGER DEFAULT 0")
 
 	return &DB{Conn: db}, nil
 }

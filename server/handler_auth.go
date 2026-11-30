@@ -19,7 +19,7 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		// #nosec G706
-	log.Printf("Auth failed: missing cookie 'catsplash_nonce' for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // lopdp:ignore
+		log.Printf("Auth failed: missing cookie 'catsplash_nonce' for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // lopdp:ignore
 		if logErr := s.db.LogAuditEvent(state.AuditAuthDenied, "unknown", getIPFromRemoteAddr(r.RemoteAddr), "missing_cookie"); logErr != nil {
 			log.Printf("Failed to log audit event: %v", logErr)
 		}
@@ -29,7 +29,7 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 
 	if cookie.Value != formNonce {
 		// #nosec G706
-	log.Printf("Auth failed: nonce mismatch for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // lopdp:ignore
+		log.Printf("Auth failed: nonce mismatch for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // lopdp:ignore
 		if logErr := s.db.LogAuditEvent(state.AuditAuthDenied, "unknown", getIPFromRemoteAddr(r.RemoteAddr), "nonce_mismatch"); logErr != nil {
 			log.Printf("Failed to log audit event: %v", logErr)
 		}
@@ -41,7 +41,7 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	consent := r.FormValue("consent") == "true"
 	if !consent {
 		// #nosec G706
-	log.Printf("Auth failed: no consent for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // lopdp:ignore
+		log.Printf("Auth failed: no consent for IP %s", maskIP(getIPFromRemoteAddr(r.RemoteAddr))) // lopdp:ignore
 		if logErr := s.db.LogAuditEvent(state.AuditAuthDenied, "unknown", getIPFromRemoteAddr(r.RemoteAddr), "no_consent"); logErr != nil {
 			log.Printf("Failed to log audit event: %v", logErr)
 		}
@@ -53,9 +53,36 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	mac, err := getMACFromIP(ip)
 	if err != nil {
 		// #nosec G706
-	log.Printf("Auth failed: could not resolve MAC for IP %s", maskIP(ip)) // lopdp:ignore
+		log.Printf("Auth failed: could not resolve MAC for IP %s", maskIP(ip)) // lopdp:ignore
 		s.renderError(w, "No se pudo identificar tu dispositivo.")
 		return
+	}
+
+	// Already authenticated: do not re-create firewall rules (that would
+	// reset the byte counters). Over-quota clients are refused.
+	existing, err := s.db.GetClient(mac)
+	if err != nil {
+		log.Printf("Auth failed: DB lookup error for %s: %v", maskMAC(mac), err)
+		s.renderError(w, "Error al registrar dispositivo.")
+		return
+	}
+	if existing != nil {
+		if existing.State == state.StateAuthenticated {
+			if existing.IP == ip {
+				s.renderSuccess(w)
+				return
+			}
+			// IP changed (e.g. DHCP renewal): drop the stale rules and
+			// re-create them for the new IP below.
+			if err := s.fw.BlockClient(mac, existing.IP); err != nil {
+				log.Printf("Auth: failed to remove stale rules for %s (%s): %v", maskMAC(mac), maskIP(existing.IP), err)
+			}
+		}
+		if overQuota(existing) {
+			log.Printf("Auth refused: %s exceeded data quota", maskMAC(mac))
+			s.renderError(w, "Has alcanzado tu límite de datos.")
+			return
+		}
 	}
 
 	// Update DB and Firewall
@@ -89,7 +116,15 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Failed to log audit event: %v", logErr)
 	}
 
-	// Success
+	s.renderSuccess(w)
+}
+
+// overQuota reports whether a client has consumed its data allowance.
+func overQuota(c *state.Client) bool {
+	return c.MaxBytes > 0 && c.BytesIn+c.BytesOut >= c.MaxBytes
+}
+
+func (s *Server) renderSuccess(w http.ResponseWriter) {
 	data := struct {
 		RedirectURL string
 	}{

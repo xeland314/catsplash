@@ -3,6 +3,7 @@ package config
 import (
 	"flag"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,12 @@ import (
 	"github.com/BurntSushi/toml"
 	"golang.org/x/crypto/bcrypt"
 )
+
+// minAdminPassLen is the minimum length of admin_pass for the admin panel to be enabled.
+const minAdminPassLen = 12
+
+// legacyAdminPass is the well-known default password of earlier releases.
+const legacyAdminPass = "catsplash"
 
 // Config represents the operator's configuration for the captive portal.
 type Config struct {
@@ -40,8 +47,8 @@ func Load(path string, args []string) (*Config, error) {
 		WanIface:       "eth0",
 		DownloadSpeed:  "0",
 		UploadSpeed:    "0",
-		AdminUser:      "admin",
-		AdminPass:      "catsplash",
+		AdminUser:      "", // admin panel stays disabled unless configured
+		AdminPass:      "", // admin panel stays disabled unless configured
 	}
 
 	if path != "" {
@@ -64,6 +71,18 @@ func Load(path string, args []string) (*Config, error) {
 
 	if err := fs.Parse(args); err != nil {
 		return nil, err
+	}
+
+	// Disable the admin panel when the password is the old public default or too short.
+	if cfg.AdminPass != "" && !strings.HasPrefix(cfg.AdminPass, "$2") {
+		switch {
+		case cfg.AdminPass == legacyAdminPass:
+			log.Printf("WARNING: admin panel disabled: admin_pass is the old default password; set a new one (>= %d chars) in config.toml", minAdminPassLen)
+			cfg.AdminPass = ""
+		case len(cfg.AdminPass) < minAdminPassLen:
+			log.Printf("WARNING: admin panel disabled: admin_pass is shorter than %d characters; set a stronger one in config.toml", minAdminPassLen)
+			cfg.AdminPass = ""
+		}
 	}
 
 	if err := hashAdminPassword(cfg); err != nil {

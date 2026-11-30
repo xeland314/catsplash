@@ -3,7 +3,6 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
@@ -27,7 +26,7 @@ redirect_url = "http://localhost:9090/portal"
 download_speed = "5mbit"
 upload_speed = "2mbit"
 admin_user = "root"
-admin_pass = "secret"
+admin_pass = "correct-horse-battery"
 `
 	if _, err := tmpFile.Write([]byte(content)); err != nil {
 		t.Fatalf("failed to write to temp file: %v", err)
@@ -84,6 +83,54 @@ func TestLoadDefault(t *testing.T) {
 	if cfg.PortalPort != 8080 {
 		t.Errorf("expected default portal_port 8080, got %d", cfg.PortalPort)
 	}
+	if cfg.AdminUser != "" || cfg.AdminPass != "" {
+		t.Errorf("expected admin panel disabled by default, got user %q pass %q", cfg.AdminUser, cfg.AdminPass)
+	}
+}
+
+func loadWithAdminPass(t *testing.T, pass string) *Config {
+	t.Helper()
+	cfgPath := t.TempDir() + "/config.toml"
+	content := "admin_user = \"admin\"\nadmin_pass = \"" + pass + "\"\n"
+	if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
+		t.Fatalf("failed to write config file: %v", err)
+	}
+	cfg, err := Load(cfgPath, []string{})
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	return cfg
+}
+
+func TestLoadDisablesLegacyDefaultAdminPass(t *testing.T) {
+	cfg := loadWithAdminPass(t, "catsplash")
+	if cfg.AdminPass != "" {
+		t.Errorf("expected legacy default admin_pass to be cleared, got %q", cfg.AdminPass)
+	}
+}
+
+func TestLoadDisablesShortAdminPass(t *testing.T) {
+	cfg := loadWithAdminPass(t, "abcdefghijk") // 11 chars
+	if cfg.AdminPass != "" {
+		t.Errorf("expected 11-char admin_pass to be cleared, got %q", cfg.AdminPass)
+	}
+}
+
+func TestLoadKeepsMinLengthAdminPass(t *testing.T) {
+	cfg := loadWithAdminPass(t, "abcdefghijkl") // exactly 12 chars
+	if bcrypt.CompareHashAndPassword([]byte(cfg.AdminPass), []byte("abcdefghijkl")) != nil {
+		t.Errorf("expected 12-char admin_pass to be kept (hashed), got %q", cfg.AdminPass)
+	}
+	if cfg.AdminUser != "admin" {
+		t.Errorf("expected admin_user admin, got %q", cfg.AdminUser)
+	}
+}
+
+func TestLoadKeepsStrongAdminPass(t *testing.T) {
+	cfg := loadWithAdminPass(t, "correct-horse-battery")
+	if bcrypt.CompareHashAndPassword([]byte(cfg.AdminPass), []byte("correct-horse-battery")) != nil {
+		t.Errorf("expected strong admin_pass to be kept (hashed), got %q", cfg.AdminPass)
+	}
 }
 
 func TestLoadOverride(t *testing.T) {
@@ -97,23 +144,6 @@ func TestLoadOverride(t *testing.T) {
 	}
 	if cfg.PortalPort != 7070 {
 		t.Errorf("expected overriden port 7070, got %d", cfg.PortalPort)
-	}
-}
-
-func TestAdminPassIsHashedAfterLoad(t *testing.T) {
-	cfg, err := Load("", []string{})
-	if err != nil {
-		t.Fatalf("Load failed: %v", err)
-	}
-
-	if cfg.AdminPass == "" {
-		t.Fatal("expected AdminPass to be set")
-	}
-	if cfg.AdminPass == "catsplash" {
-		t.Error("AdminPass must not be stored as plaintext")
-	}
-	if !strings.HasPrefix(cfg.AdminPass, "$2") {
-		t.Errorf("AdminPass should be a bcrypt hash (starts with $2), got: %s", cfg.AdminPass[:20])
 	}
 }
 
@@ -157,7 +187,7 @@ func TestAdminPassPlaintextIsHashed(t *testing.T) {
 
 	content := `
 admin_user = "admin"
-admin_pass = "catsplash"
+admin_pass = "catsplash-strong-pw"
 `
 	if _, err := tmpFile.Write([]byte(content)); err != nil {
 		t.Fatalf("failed to write to temp file: %v", err)
@@ -173,7 +203,7 @@ admin_pass = "catsplash"
 		t.Error("plaintext password should have been hashed")
 	}
 
-	err = bcrypt.CompareHashAndPassword([]byte(cfg.AdminPass), []byte("catsplash"))
+	err = bcrypt.CompareHashAndPassword([]byte(cfg.AdminPass), []byte("catsplash-strong-pw"))
 	if err != nil {
 		t.Errorf("hashed password should verify against original plaintext: %v", err)
 	}

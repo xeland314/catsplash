@@ -63,6 +63,9 @@ func TestFirewallAllowBlock(t *testing.T) {
 		"iptables -D FORWARD -i wlan0 -s 192.168.1.50 -m mac --mac-source 00:11:22:33:44:55 -j ACCEPT",
 		"iptables -D FORWARD -o wlan0 -d 192.168.1.50 -j ACCEPT",
 		"iptables -t nat -D CATS_PREROUTING -s 192.168.1.50 -m mac --mac-source 00:11:22:33:44:55 -j RETURN",
+		// Conntrack flush
+		"conntrack -D -s 192.168.1.50",
+		"conntrack -D -d 192.168.1.50",
 	}
 
 	if len(mock.Commands) != len(expectedCmds) {
@@ -72,6 +75,60 @@ func TestFirewallAllowBlock(t *testing.T) {
 	for i, expected := range expectedCmds {
 		if i < len(mock.Commands) && mock.Commands[i] != expected {
 			t.Errorf("expected command %d to be %s, got %s", i, expected, mock.Commands[i])
+		}
+	}
+}
+
+func TestInitNoDNSDHCPForwardAccept(t *testing.T) {
+	mock := &MockExecutor{}
+	fw := New("wlan0", "eth0", mock)
+	if err := fw.Init(); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	for _, c := range mock.Commands {
+		if strings.Contains(c, "-I FORWARD") && (strings.Contains(c, "--dport 53") || strings.Contains(c, "--dport 67:68")) {
+			t.Errorf("unexpected FORWARD insert for DNS/DHCP: %s", c)
+		}
+	}
+	// Stale rules from older versions are cleaned up.
+	for _, e := range []string{
+		"iptables -D FORWARD -i wlan0 -p udp --dport 53 -j ACCEPT",
+		"iptables -D FORWARD -i wlan0 -p tcp --dport 53 -j ACCEPT",
+		"iptables -D FORWARD -i wlan0 -p udp --dport 67:68 -j ACCEPT",
+		"iptables -D FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
+	} {
+		if !slices.Contains(mock.Commands, e) {
+			t.Errorf("expected legacy cleanup command: %s", e)
+		}
+	}
+}
+
+func TestInitEstablishedRestrictedToIface(t *testing.T) {
+	mock := &MockExecutor{}
+	fw := New("wlan0", "eth0", mock)
+	if err := fw.Init(); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	want := "iptables -I FORWARD 1 -o wlan0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
+	if !slices.Contains(mock.Commands, want) {
+		t.Errorf("expected %q in %v", want, mock.Commands)
+	}
+	for _, c := range mock.Commands {
+		if strings.Contains(c, "-I FORWARD") && strings.Contains(c, "ESTABLISHED") && !strings.Contains(c, "-o wlan0") {
+			t.Errorf("unrestricted ESTABLISHED insert: %s", c)
+		}
+	}
+}
+
+func TestBlockClientFlushesConntrack(t *testing.T) {
+	mock := &MockExecutor{}
+	fw := New("wlan0", "eth0", mock)
+	if err := fw.BlockClient("00:11:22:33:44:55", "192.168.1.50"); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []string{"conntrack -D -s 192.168.1.50", "conntrack -D -d 192.168.1.50"} {
+		if !slices.Contains(mock.Commands, e) {
+			t.Errorf("expected %q", e)
 		}
 	}
 }

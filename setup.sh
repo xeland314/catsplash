@@ -85,10 +85,10 @@ wizard() {
     echo -e "${BLUE}[1/6] Instalando dependencias del sistema...${NC}"
     if [ -f /etc/debian_version ]; then
         apt-get update -qq
-        apt-get install -y hostapd dnsmasq iptables gcc make golang sqlite3 >/dev/null 2>&1
+        apt-get install -y hostapd dnsmasq iptables conntrack make golang sqlite3 >/dev/null 2>&1
         echo -e "${GREEN}[OK] Dependencias instaladas.${NC}\n"
     else
-        echo -e "${YELLOW}[ADVERTENCIA] Sistema operativo no basado en Debian. Instale hostapd, dnsmasq, iptables, gcc, make, golang y sqlite3 manualmente.${NC}\n"
+        echo -e "${YELLOW}[ADVERTENCIA] Sistema operativo no basado en Debian. Instale hostapd, dnsmasq, iptables, conntrack, make, golang y sqlite3 manualmente.${NC}\n"
     fi
 
     # 2. Selección de Interfaces de Red
@@ -183,7 +183,7 @@ wizard() {
         if [ $? -eq 0 ] && [ -f "$BIN_DIR/catsplash" ] && [ -f "$BIN_DIR/catsctl" ]; then
             echo -e "${GREEN}[OK] Binarios compilados con éxito.${NC}\n"
         else
-            echo -e "${RED}[ERROR] Falló la compilación. Verifique la instalación de Go y gcc.${NC}"
+            echo -e "${RED}[ERROR] Falló la compilación. Verifique la instalación de Go.${NC}"
             exit 1
         fi
     else
@@ -200,6 +200,9 @@ wizard() {
     install -m 0755 "$BIN_DIR/catsctl" "$INSTALL_DIR/catsctl"
     ln -sf "$INSTALL_DIR/catsctl" /usr/local/bin/catsctl
 
+    # Generar contraseña aleatoria para el panel de administración
+    ADMIN_PASS=$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)
+
     # Crear archivo de configuración config.toml
     cat > "$CONFIG_FILE" <<EOF
 iface = "$AP_IFACE"
@@ -209,7 +212,10 @@ session_timeout = $SESSION_TIMEOUT
 idle_timeout = $IDLE_TIMEOUT
 db_path = "$DB_FILE"
 redirect_url = "http://$GATEWAY_IP:$PORTAL_PORT/portal"
+admin_user = "admin"
+admin_pass = "$ADMIN_PASS"
 EOF
+    chmod 600 "$CONFIG_FILE"
 
     # Configurar Hostapd
     # Respaldar original
@@ -256,8 +262,8 @@ dhcp-range=$DHCP_START,$DHCP_END,255.255.255.0,12h
 # Opción 3: Puerta de enlace (Gateway)
 dhcp-option=3,$GATEWAY_IP
 
-# Opción 6: Servidor DNS (Nosotros mismos y Google de respaldo)
-dhcp-option=6,$GATEWAY_IP,8.8.8.8
+# Opción 6: Servidor DNS (solo nosotros; los clientes deben usar el resolver local)
+dhcp-option=6,$GATEWAY_IP
 
 # Servidor DNS upstream
 server=8.8.8.8
@@ -326,6 +332,8 @@ EOF
     systemctl enable catsplash.service >/dev/null 2>&1
 
     echo -e "${GREEN}${BOLD}[OK] Configuración completada con éxito!${NC}"
+    echo -e "${YELLOW}${BOLD}Contraseña del panel de administración (usuario: admin):${NC} ${BOLD}$ADMIN_PASS${NC}"
+    echo -e "${YELLOW}Guárdala ahora; no se volverá a mostrar. Está en $CONFIG_FILE (permisos 600).${NC}"
     read -rp "¿Deseas iniciar los servicios ahora? (s/n): " start_now
     if [[ "$start_now" =~ ^[sS]$ ]]; then
         start_services

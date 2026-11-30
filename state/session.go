@@ -9,7 +9,8 @@ func (db *DB) Authenticate(mac, ip string) error {
 	now := time.Now().Unix()
 	_, err := db.Conn.Exec(`
 		UPDATE clients
-		SET state = ?, ip = ?, connected_at = ?, last_seen = ?
+		SET state = ?, ip = ?, connected_at = ?, last_seen = ?,
+		    last_counter_in = 0, last_counter_out = 0
 		WHERE mac = ?`,
 		StateAuthenticated, ip, now, now, mac)
 	return err
@@ -19,7 +20,8 @@ func (db *DB) Authenticate(mac, ip string) error {
 func (db *DB) Deauthenticate(mac string) error {
 	_, err := db.Conn.Exec(`
 		UPDATE clients
-		SET state = ?, connected_at = NULL
+		SET state = ?, connected_at = NULL,
+		    last_counter_in = 0, last_counter_out = 0
 		WHERE mac = ?`,
 		StatePending, mac)
 	return err

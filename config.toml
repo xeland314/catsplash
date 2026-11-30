@@ -10,4 +10,7 @@ download_speed = "0"
 upload_speed = "0"
 
 admin_user = "admin"
-admin_pass = "catsplash"
+# Panel de administración (/admin). Deshabilitado hasta que se configure admin_pass.
+# Debe tener al menos 12 caracteres. Ejemplo para generar una:
+#   openssl rand -base64 18
+admin_pass = ""
