@@ -27,7 +27,7 @@ Cliente Wi‑Fi ──> Punto de Acceso (hostapd) ──> Catsplash
 ## Requerimientos
 - Linux con privilegios de root.
 - Debian/Ubuntu recomendado para el asistente de instalación.
-- Dependencias del sistema: `hostapd`, `dnsmasq`, `iptables`, `conntrack`, `make`, `sqlite3` y Go 1.26+.
+- Dependencias del sistema: `hostapd`, `dnsmasq`, `iptables`, `conntrack`, `procps` (`sysctl`), `make`, `sqlite3` y Go 1.26+.
 - No requiere compilador C: el driver de SQLite (`modernc.org/sqlite`) está escrito en Go puro, por lo que los binarios son estáticos (`CGO_ENABLED=0`).
 
 ## Instalación

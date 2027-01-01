@@ -85,10 +85,10 @@ wizard() {
     echo -e "${BLUE}[1/6] Instalando dependencias del sistema...${NC}"
     if [ -f /etc/debian_version ]; then
         apt-get update -qq
-        apt-get install -y hostapd dnsmasq iptables conntrack make golang sqlite3 >/dev/null 2>&1
+        apt-get install -y hostapd dnsmasq iptables conntrack procps make golang sqlite3 >/dev/null 2>&1
         echo -e "${GREEN}[OK] Dependencias instaladas.${NC}\n"
     else
-        echo -e "${YELLOW}[ADVERTENCIA] Sistema operativo no basado en Debian. Instale hostapd, dnsmasq, iptables, conntrack, make, golang y sqlite3 manualmente.${NC}\n"
+        echo -e "${YELLOW}[ADVERTENCIA] Sistema operativo no basado en Debian. Instale hostapd, dnsmasq, iptables, conntrack, procps, make, golang y sqlite3 manualmente.${NC}\n"
     fi
 
     # 2. Selección de Interfaces de Red

@@ -12,16 +12,26 @@ type Executor interface {
 
 // safeCommands is the whitelist of commands that the firewall executor is allowed to run.
 var safeCommands = map[string]bool{
-	"iptables": true,
-	"tc":       true,
+	"iptables":  true,
+	"tc":        true,
+	"conntrack": true,
+	"sysctl":    true,
+}
+
+// checkCommand returns an error if name is not in the safeCommands whitelist.
+func checkCommand(name string) error {
+	if !safeCommands[name] {
+		return fmt.Errorf("firewall: unsafe command %q rejected", name)
+	}
+	return nil
 }
 
 // RealExecutor is the production implementation that runs actual commands.
 type RealExecutor struct{}
 
 func (e *RealExecutor) Execute(name string, arg ...string) ([]byte, error) {
-	if !safeCommands[name] {
-		return nil, fmt.Errorf("firewall: unsafe command %q rejected", name)
+	if err := checkCommand(name); err != nil {
+		return nil, err
 	}
 	// #nosec G204 -- Arguments are validated via safeCommands whitelist and MAC regex before reaching here
 	return exec.Command(name, arg...).CombinedOutput()

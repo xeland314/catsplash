@@ -1,15 +1,13 @@
 package firewall
 
 import (
+	"bytes"
 	"fmt"
 	"log"
 )
 
 // Init sets up the base rules, custom chain, and NAT.
 func (f *Firewall) Init() error {
-	// 0. Enable IP Forwarding in the kernel (requires root, but we run as root)
-	_, _ = f.exec.Execute("sysctl", "-w", "net.ipv4.ip_forward=1")
-
 	// 1. Create custom chain
 	if _, err := f.exec.Execute("iptables", "-t", "nat", "-N", "CATS_PREROUTING"); err != nil {
 		_, _ = f.exec.Execute("iptables", "-t", "nat", "-F", "CATS_PREROUTING")
@@ -43,7 +41,13 @@ func (f *Firewall) Init() error {
 	// DNS/DHCP are served locally by dnsmasq (INPUT chain); they must never be forwarded.
 	f.deleteLegacyForwardRules()
 
-	// 7. Setup root qdisc for QoS
+	// 7. Enable IP forwarding in the kernel. Done only after the DROP rule is in
+	// place so unauthenticated clients are never forwarded during startup.
+	if out, err := f.exec.Execute("sysctl", "-w", "net.ipv4.ip_forward=1"); err != nil {
+		log.Printf("Warning: failed to enable IP forwarding, clients may have no internet access: %v: %s", err, bytes.TrimSpace(out))
+	}
+
+	// 8. Setup root qdisc for QoS
 	_ = f.ensureQdisc()
 
 	return nil

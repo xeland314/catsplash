@@ -6,12 +6,19 @@ import (
 	"testing"
 )
 
+// MockExecutor records commands without running them, but applies the same
+// whitelist as RealExecutor so a command missing from it is not hidden.
 type MockExecutor struct {
 	Commands []string
+	Rejected []string
 }
 
 func (m *MockExecutor) Execute(name string, arg ...string) ([]byte, error) {
 	cmd := name + " " + strings.Join(arg, " ")
+	if err := checkCommand(name); err != nil {
+		m.Rejected = append(m.Rejected, cmd)
+		return nil, err
+	}
 	m.Commands = append(m.Commands, cmd)
 	return []byte(""), nil
 }
@@ -130,5 +137,52 @@ func TestBlockClientFlushesConntrack(t *testing.T) {
 		if !slices.Contains(mock.Commands, e) {
 			t.Errorf("expected %q", e)
 		}
+	}
+}
+
+// TestAllCommandsAreWhitelisted runs every firewall operation and checks that
+// the production whitelist accepts each command they issue.
+func TestAllCommandsAreWhitelisted(t *testing.T) {
+	mock := &MockExecutor{}
+	fw := New("wlan0", "eth0", mock)
+	mac, ip := "00:11:22:33:44:55", "192.168.1.50"
+
+	if err := fw.Init(); err != nil {
+		t.Errorf("Init: %v", err)
+	}
+	if err := fw.SetupRedirect("192.168.1.1", 8080); err != nil {
+		t.Errorf("SetupRedirect: %v", err)
+	}
+	if err := fw.AllowClientWithSpeed(mac, ip, "5mbit", "1mbit"); err != nil {
+		t.Errorf("AllowClientWithSpeed: %v", err)
+	}
+	if _, err := fw.QueryTrafficCounters(); err != nil {
+		t.Errorf("QueryTrafficCounters: %v", err)
+	}
+	if err := fw.BlockClient(mac, ip); err != nil {
+		t.Errorf("BlockClient: %v", err)
+	}
+	fw.Teardown()
+
+	for _, c := range mock.Rejected {
+		t.Errorf("command rejected by the whitelist: %s", c)
+	}
+}
+
+func TestRealExecutorRejectsUnknownCommand(t *testing.T) {
+	if _, err := (&RealExecutor{}).Execute("true"); err == nil {
+		t.Error("expected a command outside the whitelist to be rejected")
+	}
+}
+
+func TestInitEnablesForwardingAfterDrop(t *testing.T) {
+	mock := &MockExecutor{}
+	if err := New("wlan0", "eth0", mock).Init(); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	drop := slices.Index(mock.Commands, "iptables -I FORWARD 1 -i wlan0 -j DROP")
+	forward := slices.Index(mock.Commands, "sysctl -w net.ipv4.ip_forward=1")
+	if drop < 0 || forward < drop {
+		t.Errorf("forwarding must be enabled after the DROP rule (drop=%d, forward=%d)", drop, forward)
 	}
 }
