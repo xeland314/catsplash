@@ -19,18 +19,13 @@ check_line() {
   fi
 
   # Skip if not a log/fmt print statement
-  if ! echo "$line" | grep -qE '(log\.Printf|log\.Fatalf|fmt\.Printf|fmt\.Println|fmt\.Fatalf)'; then
+  if ! echo "$line" | grep -qE '(log\.(Print|Fatal|Panic)(f|ln)?|fmt\.Print(f|ln)?)\('; then
     return
   fi
 
-  # Extract only the format arguments (after the format string)
+  # Keep only the code: drop string literals, whose text is not client data
   local args
-  args=$(echo "$line" | sed 's/.*"[^"]*"[[:space:]]*,[[:space:]]*//' 2>/dev/null || true)
-
-  # If no args extracted (no comma after string), nothing to check
-  if [ -z "$args" ]; then
-    return
-  fi
+  args=$(echo "$line" | sed 's/"[^"]*"//g')
 
   # --- MAC check ---
   # Detect raw mac/MAC references NOT inside a maskMAC call
@@ -40,7 +35,7 @@ check_line() {
   # Step 2: Also remove state.MaskMAC(...) calls
   cleaned=$(echo "$cleaned" | sed -E 's/[a-zA-Z_]+\.MaskMAC\([^)]*\)//g')
   # Step 3: Check if raw mac/MAC/addr remains
-  if echo "$cleaned" | grep -qE '(^|[^a-zA-Z_.])(mac|\.MAC|addr|\.Addr)([^a-zA-Z]|$)'; then
+  if echo "$cleaned" | grep -qE '((^|[^a-zA-Z_.])(mac|addr)|\.(MAC|Addr))([^a-zA-Z]|$)'; then
     echo "VIOLATION: Potential plaintext MAC in log at $file:$lineno"
     echo "  -> $line"
     VIOLATIONS=$((VIOLATIONS + 1))
@@ -51,7 +46,7 @@ check_line() {
   # Detect raw ip/IP/RemoteAddr references NOT inside a maskIP call
   cleaned=$(echo "$args" | sed -E 's/maskIP\([^)]*\)//g')
   cleaned=$(echo "$cleaned" | sed -E 's/[a-zA-Z_]+\.MaskIP\([^)]*\)//g')
-  if echo "$cleaned" | grep -qE '(^|[^a-zA-Z_.])(ip|\.IP)([^a-zA-Z]|$)'; then
+  if echo "$cleaned" | grep -qE '((^|[^a-zA-Z_.])ip|\.IP)([^a-zA-Z]|$)'; then
     echo "VIOLATION: Potential plaintext IP in log at $file:$lineno"
     echo "  -> $line"
     VIOLATIONS=$((VIOLATIONS + 1))
@@ -71,7 +66,7 @@ while IFS= read -r match; do
   lineno=$(echo "$match" | cut -d: -f2)
   content=$(echo "$match" | cut -d: -f3-)
   check_line "$content" "$file" "$lineno"
-done < <(grep -rn -E '(log\.Printf|log\.Fatalf|fmt\.Printf|fmt\.Println|fmt\.Fatalf)' --include='*.go' . | grep -v '_test\.go' | grep -v 'vendor/')
+done < <(grep -rn -E '(log\.(Print|Fatal|Panic)(f|ln)?|fmt\.Print(f|ln)?)\(' --include='*.go' . | grep -v '_test\.go' | grep -v 'vendor/')
 
 if [ $VIOLATIONS -gt 0 ]; then
   echo ""

@@ -39,12 +39,15 @@ func (e *RealExecutor) Execute(name string, arg ...string) ([]byte, error) {
 
 // Firewall handles the interaction with iptables and tc.
 type Firewall struct {
-	exec          Executor
-	iface         string
-	wanIface      string
-	qdiscInit     bool
-	DownloadSpeed string
-	UploadSpeed   string
+	exec      Executor
+	iface     string
+	wanIface  string
+	qdiscInit bool
+	// restoreForward is set when Init turned IP forwarding on, so Teardown
+	// turns it off again. It stays false if the host already had it enabled.
+	restoreForward bool
+	DownloadSpeed  string
+	UploadSpeed    string
 }
 
 func New(iface string, wanIface string, exec Executor) *Firewall {

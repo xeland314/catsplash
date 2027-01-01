@@ -11,6 +11,8 @@ import (
 type MockExecutor struct {
 	Commands []string
 	Rejected []string
+	// Forwarding is the value reported for net.ipv4.ip_forward.
+	Forwarding string
 }
 
 func (m *MockExecutor) Execute(name string, arg ...string) ([]byte, error) {
@@ -20,6 +22,9 @@ func (m *MockExecutor) Execute(name string, arg ...string) ([]byte, error) {
 		return nil, err
 	}
 	m.Commands = append(m.Commands, cmd)
+	if cmd == "sysctl -n net.ipv4.ip_forward" {
+		return []byte(m.Forwarding + "\n"), nil
+	}
 	return []byte(""), nil
 }
 
@@ -185,4 +190,35 @@ func TestInitEnablesForwardingAfterDrop(t *testing.T) {
 	if drop < 0 || forward < drop {
 		t.Errorf("forwarding must be enabled after the DROP rule (drop=%d, forward=%d)", drop, forward)
 	}
+}
+
+func TestTeardownRestoresForwarding(t *testing.T) {
+	const disable = "sysctl -w net.ipv4.ip_forward=0"
+	const dropRule = "iptables -D FORWARD -i wlan0 -j DROP"
+
+	t.Run("was off", func(t *testing.T) {
+		mock := &MockExecutor{Forwarding: "0"}
+		fw := New("wlan0", "eth0", mock)
+		if err := fw.Init(); err != nil {
+			t.Fatal(err)
+		}
+		mock.Commands = nil
+		fw.Teardown()
+		off, drop := slices.Index(mock.Commands, disable), slices.Index(mock.Commands, dropRule)
+		if off < 0 || off > drop {
+			t.Errorf("forwarding must be disabled before removing DROP (off=%d, drop=%d)", off, drop)
+		}
+	})
+
+	t.Run("was already on", func(t *testing.T) {
+		mock := &MockExecutor{Forwarding: "1"}
+		fw := New("wlan0", "eth0", mock)
+		if err := fw.Init(); err != nil {
+			t.Fatal(err)
+		}
+		fw.Teardown()
+		if slices.Contains(mock.Commands, disable) {
+			t.Error("forwarding enabled by the host must not be disabled")
+		}
+	})
 }

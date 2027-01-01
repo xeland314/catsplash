@@ -75,7 +75,7 @@ func main() {
 	} else {
 		for _, c := range clients {
 			if err := fw.AllowClient(c.MAC, c.IP); err != nil {
-				log.Printf("Warning: failed to restore rules for %s (%s): %v", c.MAC, c.IP, err)
+				log.Printf("Warning: failed to restore rules for %s (%s): %v", state.MaskMAC(c.MAC), state.MaskIP(c.IP), err)
 			}
 		}
 	}

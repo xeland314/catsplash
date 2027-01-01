@@ -43,8 +43,12 @@ func (f *Firewall) Init() error {
 
 	// 7. Enable IP forwarding in the kernel. Done only after the DROP rule is in
 	// place so unauthenticated clients are never forwarded during startup.
+	previous, readErr := f.exec.Execute("sysctl", "-n", "net.ipv4.ip_forward")
+	wasOff := readErr == nil && string(bytes.TrimSpace(previous)) == "0"
 	if out, err := f.exec.Execute("sysctl", "-w", "net.ipv4.ip_forward=1"); err != nil {
 		log.Printf("Warning: failed to enable IP forwarding, clients may have no internet access: %v: %s", err, bytes.TrimSpace(out))
+	} else if wasOff {
+		f.restoreForward = true
 	}
 
 	// 8. Setup root qdisc for QoS
@@ -55,6 +59,14 @@ func (f *Firewall) Init() error {
 
 // Teardown cleans up all rules.
 func (f *Firewall) Teardown() {
+	// Turn forwarding off first if Init enabled it, so nothing is forwarded once
+	// the DROP rule is gone.
+	if f.restoreForward {
+		if _, err := f.exec.Execute("sysctl", "-w", "net.ipv4.ip_forward=0"); err != nil {
+			log.Printf("Warning: failed to restore IP forwarding: %v", err)
+		}
+		f.restoreForward = false
+	}
 	// Cleanup QoS
 	f.cleanupQos()
 	_, _ = f.exec.Execute("iptables", "-t", "nat", "-D", "PREROUTING", "-i", f.iface, "-p", "tcp", "--dport", "80", "-j", "CATS_PREROUTING")
