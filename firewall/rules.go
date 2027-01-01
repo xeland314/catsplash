@@ -6,6 +6,9 @@ import (
 	"log"
 )
 
+// maxDropRules bounds how many copies of the DROP rule Teardown removes.
+const maxDropRules = 100
+
 // Init sets up the base rules, custom chain, and NAT.
 func (f *Firewall) Init() error {
 	// 1. Create custom chain
@@ -25,8 +28,10 @@ func (f *Firewall) Init() error {
 		log.Printf("Warning: failed to setup NAT on %s: %v", f.wanIface, err)
 	}
 
-	// 4. Setup basic FORWARD rules
-	_, _ = f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-j", "DROP")
+	// 4. Setup basic FORWARD rules. A DROP rule left by a crash is not deleted first:
+	// forwarding may still be on, so that would open the network until the new one is
+	// in place. The new rule goes above any leftover client rules, and Teardown
+	// removes every copy.
 	if _, err := f.exec.Execute("iptables", "-I", "FORWARD", "1", "-i", f.iface, "-j", "DROP"); err != nil {
 		return fmt.Errorf("failed to set default DROP in FORWARD: %w", err)
 	}
@@ -73,7 +78,13 @@ func (f *Firewall) Teardown() {
 	_, _ = f.exec.Execute("iptables", "-t", "nat", "-F", "CATS_PREROUTING")
 	_, _ = f.exec.Execute("iptables", "-t", "nat", "-X", "CATS_PREROUTING")
 	_, _ = f.exec.Execute("iptables", "-t", "nat", "-D", "POSTROUTING", "-o", f.wanIface, "-j", "MASQUERADE")
-	_, _ = f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-j", "DROP")
+	// There is one DROP rule per start without a clean shutdown. Deleting fails once
+	// none is left.
+	for range maxDropRules {
+		if _, err := f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-j", "DROP"); err != nil {
+			break
+		}
+	}
 	_, _ = f.exec.Execute("iptables", "-D", "FORWARD", "-o", f.iface, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
 	f.deleteLegacyForwardRules()
 }

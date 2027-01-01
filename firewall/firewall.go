@@ -33,6 +33,10 @@ func (e *RealExecutor) Execute(name string, arg ...string) ([]byte, error) {
 	if err := checkCommand(name); err != nil {
 		return nil, err
 	}
+	if name == "iptables" {
+		// Wait for the xtables lock instead of failing if another process holds it.
+		arg = append([]string{"-w", "5"}, arg...)
+	}
 	// #nosec G204 -- Arguments are validated via safeCommands whitelist and MAC regex before reaching here
 	return exec.Command(name, arg...).CombinedOutput()
 }

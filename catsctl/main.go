@@ -216,6 +216,17 @@ func listClients(db *state.DB, sessionTimeout, idleTimeout int) {
 }
 
 func authClient(db *state.DB, fw *firewall.Firewall, mac, ip string) {
+	// Remove the rule of its previous IP, or it would keep working after a kick
+	existing, err := db.GetClient(mac)
+	if err != nil {
+		log.Fatalf("Error querying client: %v", err)
+	}
+	if existing != nil && existing.IP != ip {
+		if err := fw.BlockClient(mac, existing.IP); err != nil {
+			log.Fatalf("Error removing the rule of the previous IP: %v", err)
+		}
+	}
+
 	// First update state in DB
 	if err := db.UpsertClient(mac, ip, true); err != nil {
 		log.Fatalf("Error upserting client: %v", err)

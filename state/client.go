@@ -83,7 +83,7 @@ func (db *DB) ListAuthenticated() ([]*Client, error) {
 		c.LastSeen = lastSeen.Int64
 		clients = append(clients, c)
 	}
-	return clients, nil
+	return clients, rows.Err()
 }
 
 // ListAll returns all clients in the database.

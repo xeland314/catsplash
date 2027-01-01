@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/sha256"
 	"crypto/subtle"
+	"errors"
 	"log"
 	"net/http"
 	"strconv"
@@ -82,20 +83,15 @@ func (s *Server) handleAdminAction(w http.ResponseWriter, r *http.Request) {
 
 	switch action {
 	case "kick":
-		client, err := s.db.GetClient(mac)
+		found, err := s.kick(mac)
 		if err != nil {
-			http.Error(w, "Error querying client", http.StatusInternalServerError)
+			log.Printf("Admin: kick error for %s: %v", maskMAC(mac), err)
+			http.Error(w, "Error kicking client", http.StatusInternalServerError)
 			return
 		}
-		if client == nil {
+		if !found {
 			http.Error(w, "Client not found", http.StatusNotFound)
 			return
-		}
-		if err := s.db.Deauthenticate(mac); err != nil {
-			log.Printf("Admin: deauth error for %s: %v", maskMAC(mac), err)
-		}
-		if err := s.fw.BlockClient(mac, client.IP); err != nil {
-			log.Printf("Admin: block error for %s: %v", maskMAC(mac), err)
 		}
 		log.Printf("Admin kicked %s", maskMAC(mac))
 
@@ -134,6 +130,19 @@ func (s *Server) handleAdminAction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, "/admin", http.StatusFound)
+}
+
+// kick ends a client's session. It tries to cut its access even if the database
+// update fails.
+func (s *Server) kick(mac string) (found bool, err error) {
+	s.db.SessionMu.Lock()
+	defer s.db.SessionMu.Unlock()
+
+	client, err := s.db.GetClient(mac)
+	if err != nil || client == nil {
+		return false, err
+	}
+	return true, errors.Join(s.db.Deauthenticate(mac), s.fw.BlockClient(mac, client.IP))
 }
 
 func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
