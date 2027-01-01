@@ -1,0 +1,5 @@
+name = "catsplash-formal"
+defaultTargets = ["Catsplash"]
+
+[[lean_lib]]
+name = "Catsplash"
