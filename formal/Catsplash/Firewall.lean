@@ -160,6 +160,9 @@ def allow (f : Faults) (m : Mac) (i : Ip) (c : List Rule) : List Rule :=
   let c := .down i :: c
   if !f.insNat then del f.delDown (.down i) (del f.rollback (.up m i) c) else c
 
+/-- `AllowClient` returned no error, or only `ErrQoS`. -/
+def Faults.allowed (f : Faults) : Bool := f.allowDelUp && f.insUp && f.insDown && f.insNat
+
 /-- Rules after a successful `Init`, from whatever the kernel had. `Init` aborts
 the process if it cannot insert the DROP rule. -/
 def init (delEst insEst : Bool) (c : List Rule) : List Rule :=

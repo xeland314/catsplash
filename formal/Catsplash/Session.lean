@@ -47,21 +47,27 @@ def World.Authenticated (w : World) (m : Mac) (i : Ip) : Prop :=
 
 /-! ## Operations -/
 
-/-- `UpsertClient`, `Authenticate` and `AllowClient`. -/
+/-- `UpsertClient`, `Authenticate` and `AllowClient`. If the rules cannot be added,
+the session is undone, but only once it is certain that no rule remains. -/
 def grant (f : Faults) (m : Mac) (i : Ip) (now : Int) (w : World) : World :=
   if !f.dbUpsert then w else
   let c := { (w.db m).getD { auth := false, ip := i } with ip := i, lastSeen := now }
   if !f.dbAuth then { w with db := w.db.set m (some c) } else
-  { w with
+  let w' := { w with
     db := w.db.set m (some { c with auth := true, connectedAt := now })
     chain := allow f m i w.chain }
+  if f.allowed then w' else
+  let w' := { w' with chain := block f m i w'.chain }
+  if f.blockUp && f.dbDeauth then
+    { w' with db := w'.db.set m (some { c with auth := false, connectedAt := now }) }
+  else w'
 
 /-- `handleAuth`, once the nonce, the consent and the MAC have been checked. -/
 def auth (f : Faults) (m : Mac) (i : Ip) (now : Int) (w : World) : World :=
   match w.db m with
   | none => grant f m i now w
   | some c =>
-    if c.auth && c.ip == i then w else
+    if c.auth && c.ip == i && (active w.chain).contains (.up m i) then w else
     if c.auth && !f.blockUp then { w with chain := block f m c.ip w.chain } else
     let w' := if c.auth then { w with chain := block f m c.ip w.chain } else w
     if c.overQuota then w' else grant f m i now w'

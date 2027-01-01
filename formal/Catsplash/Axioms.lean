@@ -9,6 +9,6 @@ elab "#assert_axioms " ids:ident* : command => do
     unless bad.isEmpty do throwErrorAt id "{n} depends on {bad}"
 
 open Catsplash in
-#assert_axioms accepts_iff unauthenticated_blocked Inv.start reap_expired overQuota_refused
+#assert_axioms accepts_iff unauthenticated_blocked Inv.start reap_expired overQuota_refused auth_access
   forwarding_off reconcile_heals init_steps_drop Counterexamples.authenticated_passes Counterexamples.failed_delete
   Counterexamples.old_catsctl_auth_new_ip Counterexamples.race_leaks Counterexamples.old_init_window

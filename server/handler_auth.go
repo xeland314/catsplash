@@ -1,9 +1,11 @@
 package server
 
 import (
+	"errors"
 	"log"
 	"net/http"
 
+	"github.com/xeland314/catsplash/firewall"
 	"github.com/xeland314/catsplash/state"
 )
 
@@ -72,8 +74,8 @@ func (s *Server) authorize(mac, ip, token string) string {
 	s.db.SessionMu.Lock()
 	defer s.db.SessionMu.Unlock()
 
-	// Already authenticated: do not re-create firewall rules (that would
-	// reset the byte counters). Over-quota clients are refused.
+	// Already authenticated: do not re-create working firewall rules (that
+	// would reset the byte counters). Over-quota clients are refused.
 	existing, err := s.db.GetClient(mac)
 	if err != nil {
 		log.Printf("Auth failed: DB lookup error for %s: %v", maskMAC(mac), err)
@@ -82,10 +84,18 @@ func (s *Server) authorize(mac, ip, token string) string {
 	if existing != nil {
 		if existing.State == state.StateAuthenticated {
 			if existing.IP == ip {
-				return ""
+				hasAccess, err := s.fw.HasAccess(mac, ip)
+				if err != nil {
+					log.Printf("Auth failed: could not check the rules of %s: %v", maskMAC(mac), err)
+					return "Error al configurar el firewall."
+				}
+				if hasAccess {
+					return ""
+				}
+				log.Printf("Auth: restoring the missing rules of %s", maskMAC(mac))
 			}
-			// IP changed (e.g. DHCP renewal): drop the stale rules and
-			// re-create them for the new IP below.
+			// IP changed (e.g. DHCP renewal) or its rules are missing: drop
+			// what is left and re-create them for the current IP below.
 			if err := s.fw.BlockClient(mac, existing.IP); err != nil {
 				log.Printf("Auth failed: could not remove stale rules for %s (%s): %v", maskMAC(mac), maskIP(existing.IP), err)
 				return "Error al configurar el firewall."
@@ -108,8 +118,17 @@ func (s *Server) authorize(mac, ip, token string) string {
 		return "Error al autenticar sesión."
 	}
 
-	if err := s.fw.AllowClient(mac, ip); err != nil {
+	if err := s.fw.AllowClient(mac, ip); errors.Is(err, firewall.ErrQoS) {
+		log.Printf("Warning: %s has access without bandwidth limits: %v", maskMAC(mac), err)
+	} else if err != nil {
 		log.Printf("Auth failed: Firewall allow error for %s: %v", maskMAC(mac), err)
+		// Do not leave it authenticated without access. If a rule may remain, keep
+		// the session so that it can still expire or be kicked.
+		if err := s.fw.BlockClient(mac, ip); err != nil {
+			log.Printf("Auth: could not undo the rules of %s: %v", maskMAC(mac), err)
+		} else if err := s.db.Deauthenticate(mac); err != nil {
+			log.Printf("Auth: could not undo the session of %s: %v", maskMAC(mac), err)
+		}
 		return "Error al configurar el firewall."
 	}
 
