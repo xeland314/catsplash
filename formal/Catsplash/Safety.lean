@@ -64,23 +64,6 @@ theorem Inv.set_row {w : World} (h : Inv w) {m : Mac} {v : Client}
   · obtain ⟨c, h1, h2⟩ := h.owned m' i' hp
     exact ⟨c, by simpa [Db.set, hm] using h1, h2⟩
 
-/-- Granting access is safe if the client has no reachable rule for another IP. -/
-theorem Inv.grant {w : World} (h : Inv w) (f : Faults) {m : Mac} {i : Ip} (now : Int)
-    (hfree : ∀ j, 0 < cnt (.up m j) w.chain → j = i) : Inv (grant f m i now w) := by
-  unfold Catsplash.grant
-  cases f.dbUpsert
-  · exact h
-  cases f.dbAuth
-  · refine h.set_row fun j hj => ⟨?_, (hfree j hj).symm⟩
-    obtain ⟨c, h1, h2, _⟩ := h.owned m j hj
-    simp [h1, h2]
-  · refine Inv.allow_auth (h.set_row fun j hj => ⟨rfl, (hfree j hj).symm⟩) f ?_
-    exact ⟨_, ite_eq_left rfl, rfl, rfl⟩
-
-theorem Inv.free_of_not_auth {w : World} (h : Inv w) {m : Mac}
-    (hn : ∀ i, ¬ w.Authenticated m i) (i : Ip) : cnt (.up m i) w.chain = 0 :=
-  Nat.eq_zero_of_not_pos fun hp => hn i (h.owned m i hp)
-
 /-- After blocking its registered IP, a client has no reachable rule at all. -/
 theorem Inv.block_free {w : World} (h : Inv w) {f : Faults} (hf : f.DeleteOk) {m : Mac} {c : Client}
     (hc : w.db m = some c) (j : Ip) : cnt (.up m j) (block f m c.ip w.chain) = 0 := by
@@ -101,6 +84,35 @@ theorem Inv.block_keep {w : World} (h : Inv w) (f : Faults) (m i) :
     fun _ _ => by rw [cnt_block]; split <;> omega
   exact ⟨drop_block _ _ _ h.drop, fun _ _ => Nat.le_trans (hle _ _) (h.uniq _ _),
     fun _ _ hp => h.owned _ _ (Nat.lt_of_lt_of_le hp (hle _ _))⟩
+
+/-- Granting access is safe if the client has no reachable rule for another IP. -/
+theorem Inv.grant {w : World} (h : Inv w) (f : Faults) {m : Mac} {i : Ip} (now : Int)
+    (hfree : ∀ j, 0 < cnt (.up m j) w.chain → j = i) : Inv (grant f m i now w) := by
+  unfold Catsplash.grant
+  cases f.dbUpsert
+  · exact h
+  cases f.dbAuth
+  · refine h.set_row fun j hj => ⟨?_, (hfree j hj).symm⟩
+    obtain ⟨c, h1, h2, _⟩ := h.owned m j hj
+    simp [h1, h2]
+  · have ha := Inv.allow_auth (i := i)
+      (h.set_row (v := { (w.db m).getD { auth := false, ip := i } with
+        ip := i, lastSeen := now, auth := true, connectedAt := now })
+        fun j hj => ⟨rfl, (hfree j hj).symm⟩) f
+      ⟨_, ite_eq_left rfl, rfl, rfl⟩
+    simp only [Bool.not_true, Bool.false_eq_true, ite_false]
+    split
+    · exact ha
+    · split
+      · rename_i hb
+        refine ha.block_set (f := f) (by simpa [Faults.DeleteOk] using (Bool.and_eq_true _ _ ▸ hb).1)
+          (ite_eq_left rfl) fun x hx => ?_
+        simp [Db.set, hx]
+      · exact ha.block_keep f m i
+
+theorem Inv.free_of_not_auth {w : World} (h : Inv w) {m : Mac}
+    (hn : ∀ i, ¬ w.Authenticated m i) (i : Ip) : cnt (.up m i) w.chain = 0 :=
+  Nat.eq_zero_of_not_pos fun hp => hn i (h.owned m i hp)
 
 /-- Authenticating is safe whatever fails. -/
 theorem Inv.auth {w : World} (h : Inv w) (f : Faults) (m i now) : Inv (auth f m i now w) := by
@@ -289,6 +301,28 @@ pending, kicked or erased gets no packet out, including on open connections. -/
 theorem unauthenticated_blocked {w : World} (h : Reachable w) {p : Packet} (he : Egress p)
     (hn : ¬ w.Authenticated p.srcMac p.srcIp) : ¬ w.passes p :=
   fun hp => hn (h.inv.secure he hp)
+
+/-! ## Access is never lost for good -/
+
+theorem grant_access (m i now) (w : World) :
+    .up m i ∈ active (grant {} m i now w).chain := by
+  simp [grant, Faults.allowed, allow, active]
+
+/-- **Recovery by the client.** From any state, accepting the terms again gives
+access if nothing fails this time. In particular, a client that the database
+shows as authenticated but has no rule is not stuck. -/
+theorem auth_access (m i now) {w : World} (hq : ∀ c, w.db m = some c → c.overQuota = false) :
+    .up m i ∈ active (auth {} m i now w).chain := by
+  unfold auth
+  cases hc : w.db m with
+  | none => exact grant_access ..
+  | some c =>
+    simp only [hq c hc]
+    split
+    · rename_i h
+      simp at h
+      exact h.2
+    · simpa using grant_access ..
 
 /-! ## Expiry and quota -/
 

@@ -169,3 +169,23 @@ func TestInitAfterCrash(t *testing.T) {
 		t.Error("Teardown left a DROP rule behind")
 	}
 }
+
+func TestHasAccess(t *testing.T) {
+	fw, k := start(t)
+	check := func(when string, want bool) {
+		t.Helper()
+		if got, err := fw.HasAccess(strings.ToUpper(mac1), ip1); err != nil || got != want {
+			t.Errorf("%s: got %v, %v", when, got, err)
+		}
+	}
+	check("no rule", false)
+	allow(t, fw, mac1, ip1)
+	check("after AllowClient", true)
+
+	// A restart after a crash leaves the rule below the new DROP.
+	fw = firewall.New("wlan0", "eth0", k)
+	if err := fw.Init(); err != nil {
+		t.Fatal(err)
+	}
+	check("rule below DROP", false)
+}

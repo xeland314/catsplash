@@ -23,6 +23,7 @@ lake build
 | `init_steps_drop` | Si una caída dejó puesta la regla `DROP`, hay una en cada paso de `Init`: rearrancar nunca abre la red. |
 | `reap_expired` | Tras una pasada del reaper, solo sale quien tenía la sesión vigente, aunque falle la base de datos. |
 | `overQuota_refused` | Un cliente pendiente con la cuota agotada no puede volver a autenticarse. |
+| `auth_access` | Desde cualquier estado, aceptar de nuevo los términos da acceso si esta vez no falla nada y queda cuota. Nadie se queda bloqueado como autenticado pero sin Internet. |
 | `forwarding_off` | Con el reenvío desactivado, quitar la regla `DROP` al parar no abre la red. |
 | `reconcile_heals` | Tras cualquier intercalado de operaciones y cualquier fallo, una reconciliación completa deja con acceso solo a los clientes autenticados. |
 

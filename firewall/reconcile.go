@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -24,7 +25,7 @@ type ClientRule struct {
 //
 // It returns the number of stale rules removed.
 func (f *Firewall) Reconcile(authenticated func() ([]ClientRule, error)) (int, error) {
-	rules, err := f.clientRules()
+	rules, err := f.clientRules(false)
 	if err != nil {
 		return 0, fmt.Errorf("failed to list rules: %w", err)
 	}
@@ -60,8 +61,19 @@ func (f *Firewall) Reconcile(authenticated func() ([]ClientRule, error)) (int, e
 	return removed, errors.Join(errs...)
 }
 
-// clientRules lists the upload rules installed by AllowClient.
-func (f *Firewall) clientRules() ([]ClientRule, error) {
+// HasAccess reports whether the rule of a client is in place above the DROP rule.
+// A rule left below it by a crash gives no access.
+func (f *Firewall) HasAccess(mac, ip string) (bool, error) {
+	rules, err := f.clientRules(true)
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(rules, ClientRule{MAC: strings.ToLower(mac), IP: ip}), nil
+}
+
+// clientRules lists the upload rules installed by AllowClient. With onlyActive it
+// stops at the DROP rule, since those below it have no effect.
+func (f *Firewall) clientRules(onlyActive bool) ([]ClientRule, error) {
 	out, err := f.exec.Execute("iptables", "-S", "FORWARD")
 	if err != nil {
 		return nil, err
@@ -69,6 +81,9 @@ func (f *Firewall) clientRules() ([]ClientRule, error) {
 	var rules []ClientRule
 	scanner := bufio.NewScanner(bytes.NewReader(out))
 	for scanner.Scan() {
+		if onlyActive && strings.TrimSpace(scanner.Text()) == "-A FORWARD -i "+f.iface+" -j DROP" {
+			break
+		}
 		// -A FORWARD -s 10.0.0.5/32 -i wlan0 -m mac --mac-source aa:... -j ACCEPT
 		fields := strings.Fields(scanner.Text())
 		if len(fields) != 12 || fields[0] != "-A" {

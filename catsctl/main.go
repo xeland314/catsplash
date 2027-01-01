@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -236,7 +237,13 @@ func authClient(db *state.DB, fw *firewall.Firewall, mac, ip string) {
 	}
 
 	// Apply firewall rules
-	if err := fw.AllowClient(mac, ip); err != nil {
+	if err := fw.AllowClient(mac, ip); errors.Is(err, firewall.ErrQoS) {
+		log.Printf("Warning: the client has access, but %v", err)
+	} else if err != nil {
+		// Do not leave it authenticated without access, unless a rule may remain
+		if fw.BlockClient(mac, ip) == nil {
+			_ = db.Deauthenticate(mac)
+		}
 		log.Fatalf("Error applying firewall rule: %v", err)
 	}
 
