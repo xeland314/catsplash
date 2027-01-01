@@ -69,3 +69,16 @@ jobs:
 
       - name: Check for plaintext MAC/IP in logs
         run: bash .github/scripts/lopdp-check.sh
+
+  formal:
+    name: Formal Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check the Lean proofs
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: formal
+          use-mathlib-cache: false
