@@ -56,7 +56,8 @@ func (f *Firewall) Init() error {
 		f.restoreForward = true
 	}
 
-	// 8. Setup root qdisc for QoS
+	// 8. Setup root qdisc for QoS, without limits left by a crash
+	f.cleanupQos()
 	_ = f.ensureQdisc()
 
 	return nil
