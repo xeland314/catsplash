@@ -1,5 +1,10 @@
 package firewall
 
+import (
+	"bytes"
+	"log"
+)
+
 // BlockClient requires the `conntrack` binary (conntrack-tools package) to flush
 // established flows of the client.
 //
@@ -18,9 +23,18 @@ func (f *Firewall) BlockClient(mac, ip string) error {
 	f.removeClientQos(ip)
 
 	// 5. Flush the client's conntrack entries so established flows are cut.
-	// conntrack exits non-zero when nothing matches; errors are ignored.
-	_, _ = f.exec.Execute("conntrack", "-D", "-s", ip)
-	_, _ = f.exec.Execute("conntrack", "-D", "-d", ip)
+	f.flushConntrack("-s", ip)
+	f.flushConntrack("-d", ip)
 
 	return nil
+}
+
+// flushConntrack deletes the conntrack entries matching ip in the given
+// direction ("-s" or "-d"). conntrack exits non-zero when nothing matches, which
+// is normal; any other failure is logged because open flows may stay alive.
+func (f *Firewall) flushConntrack(direction, ip string) {
+	out, err := f.exec.Execute("conntrack", "-D", direction, ip)
+	if err != nil && !bytes.Contains(out, []byte(" 0 flow entries")) {
+		log.Printf("Warning: failed to flush conntrack entries: %v", err)
+	}
 }
