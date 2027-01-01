@@ -74,6 +74,10 @@ func TestFirewallAllowBlock(t *testing.T) {
 		"iptables -D FORWARD -i wlan0 -s 192.168.1.50 -m mac --mac-source 00:11:22:33:44:55 -j ACCEPT",
 		"iptables -D FORWARD -o wlan0 -d 192.168.1.50 -j ACCEPT",
 		"iptables -t nat -D CATS_PREROUTING -s 192.168.1.50 -m mac --mac-source 00:11:22:33:44:55 -j RETURN",
+		// Bandwidth limits (upload, download)
+		"tc filter del dev wlan0 parent ffff: protocol ip prio 307",
+		"tc filter del dev wlan0 parent 1: protocol ip prio 307",
+		"tc class del dev wlan0 parent 1:1 classid 1:133",
 		// Conntrack flush
 		"conntrack -D -s 192.168.1.50",
 		"conntrack -D -d 192.168.1.50",

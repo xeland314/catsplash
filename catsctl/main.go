@@ -77,7 +77,7 @@ func main() {
 	defer func() { _ = db.Close() }()
 
 	// Initialize firewall instance (required for auth/kick)
-	fw := firewall.New(cfg.Iface, cfg.WanIface, nil)
+	fw := newFirewall(cfg, nil)
 
 	switch command {
 	case "status":
@@ -122,6 +122,14 @@ func main() {
 		flag.Usage()
 		os.Exit(1)
 	}
+}
+
+// newFirewall uses the default bandwidth limits, like the service does.
+func newFirewall(cfg *config.Config, exec firewall.Executor) *firewall.Firewall {
+	fw := firewall.New(cfg.Iface, cfg.WanIface, exec)
+	fw.DownloadSpeed = cfg.DownloadSpeed
+	fw.UploadSpeed = cfg.UploadSpeed
+	return fw
 }
 
 func showStatus(db *state.DB, cfg *config.Config) {
