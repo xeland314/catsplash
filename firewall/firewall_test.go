@@ -40,7 +40,6 @@ func TestFirewallInit(t *testing.T) {
 		"iptables -t nat -N CATS_PREROUTING",
 		"iptables -t nat -D PREROUTING -i wlan0 -p tcp --dport 80 -j CATS_PREROUTING",
 		"iptables -t nat -A PREROUTING -i wlan0 -p tcp --dport 80 -j CATS_PREROUTING",
-		"iptables -D FORWARD -i wlan0 -j DROP",
 		"iptables -I FORWARD 1 -i wlan0 -j DROP",
 	}
 

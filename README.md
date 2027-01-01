@@ -68,6 +68,8 @@ Medidas que aplica Catsplash:
 
 - **Sin salida antes de autenticarse:** los clientes no autenticados solo pueden hablar con el gateway (portal, DHCP y DNS de `dnsmasq`). No se reenvía tráfico al puerto 53 de servidores externos, lo que impide túneles DNS/VPN para saltarse el portal.
 - **Expulsión efectiva:** al expulsar a un cliente, o cuando expira su sesión o su cuota, se eliminan sus reglas y se borran sus conexiones activas de `conntrack`, así que las descargas o VPN ya abiertas también se cortan.
+- **Reglas reconciliadas con la base de datos:** cada 10 s se retira la regla de cualquier cliente sin sesión activa, por si falló su eliminación o `catsctl` actuó a la vez.
+- **Modelo verificado en Lean 4:** [`formal/`](formal/README.md) demuestra que un cliente sin autenticar no sale a Internet, y bajo qué hipótesis.
 - **Cuotas no evadibles** reautenticándose: el consumo se acumula en la base de datos aunque se reinicien los contadores de iptables.
 - **Servidor HTTP con timeouts** de lectura, escritura e inactividad frente a conexiones lentas.
 

@@ -104,18 +104,13 @@ func (s *Server) handleDataDeletion(w http.ResponseWriter, r *http.Request) {
 	mac := client.MAC
 	ip := client.IP
 
-	// Remove firewall rules
-	if err := s.fw.BlockClient(mac, ip); err != nil {
-		log.Printf("DataDeletion: firewall block error for %s: %v", maskMAC(mac), err)
-	}
-
 	// Audit trail — LOPDP traceability (log BEFORE deletion, since record won't exist after)
 	if logErr := s.db.LogAuditEvent(state.AuditDataDeletion, maskMAC(mac), getIPFromRemoteAddr(r.RemoteAddr), "arco_plus_cancelacion"); logErr != nil {
 		log.Printf("Failed to log audit event: %v", logErr)
 	}
 
-	// Delete client record from DB
-	if err := s.db.DeleteClient(mac); err != nil {
+	// Remove firewall rules and delete client record from DB
+	if err := s.deleteClient(mac, ip); err != nil {
 		log.Printf("DataDeletion: DB delete error for %s: %v", maskMAC(mac), err)
 		http.Error(w, "Error eliminando datos", http.StatusInternalServerError)
 		return
@@ -127,4 +122,16 @@ func (s *Server) handleDataDeletion(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write([]byte(`{"ok":true,"message":"Datos eliminados correctamente"}`)); err != nil {
 		log.Printf("DataDeletion: write response error: %v", err)
 	}
+}
+
+// deleteClient cuts a client's access and deletes its record. If a rule cannot be
+// removed the record is deleted anyway, and Firewall.Reconcile retries the rule.
+func (s *Server) deleteClient(mac, ip string) error {
+	s.db.SessionMu.Lock()
+	defer s.db.SessionMu.Unlock()
+
+	if err := s.fw.BlockClient(mac, ip); err != nil {
+		log.Printf("DataDeletion: firewall block error for %s: %v", maskMAC(mac), err)
+	}
+	return s.db.DeleteClient(mac)
 }

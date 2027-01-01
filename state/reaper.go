@@ -31,6 +31,9 @@ func (r *Reaper) Start(interval time.Duration) {
 
 // RunOnce checks for expired sessions and invokes onExpire.
 func (r *Reaper) RunOnce() {
+	r.db.SessionMu.Lock()
+	defer r.db.SessionMu.Unlock()
+
 	clients, err := r.db.ListAuthenticated()
 	if err != nil {
 		return

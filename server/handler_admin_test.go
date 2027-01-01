@@ -285,7 +285,7 @@ func TestAdminPostWithValidCSRFProcessesAction(t *testing.T) {
 	_ = db.UpsertClient("AA:BB:CC:DD:EE:FF", "192.168.10.5", true)
 	_ = db.Authenticate("AA:BB:CC:DD:EE:FF", "192.168.10.5")
 
-	fw := firewall.New("wlan0", "eth0", nil)
+	fw := firewall.New("wlan0", "eth0", &testMockExecutor{})
 	hash := hashForTest(t, "pass")
 	cfg := &config.Config{PortalPort: 8095, AdminUser: "admin", AdminPass: hash}
 	srv := New(cfg, db, fw)

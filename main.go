@@ -43,6 +43,8 @@ func main() {
 	// Ensure cleanup on exit
 	defer func() {
 		log.Println("Cleaning up firewall rules...")
+		// Never released: no session may change once the rules are being removed.
+		db.SessionMu.Lock()
 		// Remove per-client rules too; DB state is kept so they are
 		// restored on the next start.
 		if clients, err := db.ListAuthenticated(); err == nil {
@@ -87,46 +89,12 @@ func main() {
 	})
 	go reaper.Start(10 * time.Second)
 
-	// 5.5 Start Traffic Monitor
+	// 5.5 Start Traffic Monitor and removal of stale rules
 	go func() {
 		ticker := time.NewTicker(10 * time.Second)
 		for range ticker.C {
-			stats, err := fw.QueryTrafficCounters()
-			if err != nil {
-				log.Printf("Error querying traffic counters: %v", err)
-				continue
-			}
-
-			// List authenticated clients to check quotas
-			clients, err := db.ListAuthenticated()
-			if err != nil {
-				log.Printf("Error listing authenticated clients: %v", err)
-				continue
-			}
-
-			for _, c := range clients {
-				stat, found := stats[strings.ToLower(c.MAC)]
-				if !found {
-					continue
-				}
-
-				// Update database
-				totalIn, totalOut, err := db.AddTraffic(c.MAC, stat.BytesIn, stat.BytesOut)
-				if err != nil {
-					log.Printf("Error updating traffic for %s: %v", state.MaskMAC(c.MAC), err)
-					continue
-				}
-
-				// Check data limit against cumulative usage
-				totalBytes := totalIn + totalOut
-				if c.MaxBytes > 0 && totalBytes >= c.MaxBytes {
-					log.Printf("Client %s (%s) exceeded data quota (%d >= %d bytes). Expiring session...", state.MaskMAC(c.MAC), state.MaskIP(c.IP), totalBytes, c.MaxBytes)
-					if err := fw.BlockClient(c.MAC, c.IP); err != nil {
-						log.Printf("Error blocking client: %v", err)
-					}
-					_ = db.Deauthenticate(c.MAC)
-				}
-			}
+			checkQuotas(db, fw)
+			reconcile(db, fw)
 		}
 	}()
 
@@ -147,4 +115,72 @@ func main() {
 	log.Println("Catsplash is running. Press Ctrl+C to stop.")
 	<-sigChan
 	log.Println("Shutting down...")
+}
+
+// checkQuotas accounts for the traffic of each client and cuts off those that have
+// used up their quota.
+func checkQuotas(db *state.DB, fw *firewall.Firewall) {
+	db.SessionMu.Lock()
+	defer db.SessionMu.Unlock()
+
+	stats, err := fw.QueryTrafficCounters()
+	if err != nil {
+		log.Printf("Error querying traffic counters: %v", err)
+		return
+	}
+
+	// List authenticated clients to check quotas
+	clients, err := db.ListAuthenticated()
+	if err != nil {
+		log.Printf("Error listing authenticated clients: %v", err)
+		return
+	}
+
+	for _, c := range clients {
+		stat, found := stats[strings.ToLower(c.MAC)]
+		if !found {
+			continue
+		}
+
+		// Update database
+		totalIn, totalOut, err := db.AddTraffic(c.MAC, stat.BytesIn, stat.BytesOut)
+		if err != nil {
+			log.Printf("Error updating traffic for %s: %v", state.MaskMAC(c.MAC), err)
+			continue
+		}
+
+		// Check data limit against cumulative usage
+		totalBytes := totalIn + totalOut
+		if c.MaxBytes > 0 && totalBytes >= c.MaxBytes {
+			log.Printf("Client %s (%s) exceeded data quota (%d >= %d bytes). Expiring session...", state.MaskMAC(c.MAC), state.MaskIP(c.IP), totalBytes, c.MaxBytes)
+			if err := fw.BlockClient(c.MAC, c.IP); err != nil {
+				log.Printf("Error blocking client: %v", err)
+			}
+			_ = db.Deauthenticate(c.MAC)
+		}
+	}
+}
+
+// reconcile removes the firewall rules of clients without an active session.
+func reconcile(db *state.DB, fw *firewall.Firewall) {
+	db.SessionMu.Lock()
+	defer db.SessionMu.Unlock()
+
+	removed, err := fw.Reconcile(func() ([]firewall.ClientRule, error) {
+		clients, err := db.ListAuthenticated()
+		if err != nil {
+			return nil, err
+		}
+		rules := make([]firewall.ClientRule, 0, len(clients))
+		for _, c := range clients {
+			rules = append(rules, firewall.ClientRule{MAC: c.MAC, IP: c.IP})
+		}
+		return rules, nil
+	})
+	if err != nil {
+		log.Printf("Error removing stale firewall rules, will retry: %v", err)
+	}
+	if removed > 0 {
+		log.Printf("Removed %d stale firewall rules", removed)
+	}
 }

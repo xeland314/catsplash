@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
+	"sync"
 
 	_ "modernc.org/sqlite"
 )
@@ -13,6 +14,12 @@ var schemaSQL string
 
 type DB struct {
 	Conn *sql.DB
+
+	// SessionMu is held while a client's session changes both here and in the
+	// firewall, so that, for example, a kick cannot run halfway through an
+	// authentication and leave its rule behind. It only covers this process:
+	// Firewall.Reconcile covers catsctl.
+	SessionMu sync.Mutex
 }
 
 // Open initializes the SQLite database at the given path.

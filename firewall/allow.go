@@ -3,8 +3,11 @@ package firewall
 // AllowClient adds an ACCEPT rule for the specific MAC and IP, and a bypass for NAT redirection.
 // It is idempotent: it removes existing rules before adding them to avoid duplicates.
 func (f *Firewall) AllowClient(mac, ip string) error {
-	// 1. Clean up existing rules to avoid duplicates
-	_, _ = f.exec.Execute("iptables", "-D", "FORWARD", "-i", f.iface, "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "ACCEPT")
+	// 1. Clean up existing rules to avoid duplicates. Stop if the upload rule cannot
+	// be deleted: BlockClient would later remove only one of the two copies.
+	if err := f.deleteUploadRule(mac, ip); err != nil {
+		return err
+	}
 	_, _ = f.exec.Execute("iptables", "-D", "FORWARD", "-o", f.iface, "-d", ip, "-j", "ACCEPT")
 	_, _ = f.exec.Execute("iptables", "-t", "nat", "-D", "CATS_PREROUTING", "-s", ip, "-m", "mac", "--mac-source", mac, "-j", "RETURN")
 
