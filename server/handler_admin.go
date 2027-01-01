@@ -138,12 +138,14 @@ func (s *Server) handleAdminAction(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 	nonce := generateNonce()
+	// Not Secure: the panel is served over plain HTTP, so browsers would discard
+	// a Secure cookie and every admin action would fail the CSRF check.
+	// #nosec G124 -- HTTP-only panel, see above
 	http.SetCookie(w, &http.Cookie{
 		Name:     csrfCookieName,
 		Value:    nonce,
 		Path:     "/admin",
 		HttpOnly: true,
-		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 

@@ -94,7 +94,8 @@ case "$CMD" in
     ip netns exec ns_router ip addr add "$ROUTER_WAN_IP/24" dev "$INT_WAN"
     ip netns exec ns_router ip link set "$INT_WAN" up
     ip netns exec ns_router ip link set lo up
-    ip netns exec ns_router sysctl -w net.ipv4.ip_forward=1 > /dev/null
+    # Reenvio desactivado a proposito: debe activarlo catsplash al arrancar.
+    ip netns exec ns_router sysctl -w net.ipv4.ip_forward=0 > /dev/null
     ip netns exec ns_router sysctl -w net.ipv4.conf.all.rp_filter=0 > /dev/null
     ip netns exec ns_router sysctl -w net.ipv4.conf."$INT_WAN".rp_filter=0 > /dev/null
 
@@ -190,7 +191,7 @@ case "$CMD" in
         if [ -n "$nonce" ]; then
           result=$(ip netns exec "$ns" curl -s -o /dev/null -w '%{http_code},%{time_total}' \
             -b "$cookie_jar" -c "$cookie_jar" \
-            -d "auth_data=true" -d "nonce=$nonce" \
+            -d "auth_data=true" -d "consent=true" -d "nonce=$nonce" \
             "http://$ROUTER_AP_IP:$PORTAL_PORT/auth" 2>/dev/null || echo "000,0")
         else
           result="000,0"
@@ -228,6 +229,18 @@ case "$CMD" in
         for (c in codes) printf "    %s -> %d\n", c, codes[c]
       }
     ' 2>/dev/null || echo "  (instala gawk para el resumen con percentiles; el CSV crudo ya esta guardado)"
+    echo "--------------------------------------------------------"
+    echo "Comprobando salida a la WAN ($WAN_SRV_IP) desde cada cliente..."
+    online=0
+    for ns in "${clients[@]}"; do
+      if ip netns exec "$ns" ping -c 1 -W 1 "$WAN_SRV_IP" > /dev/null 2>&1; then
+        online=$((online + 1))
+      fi
+    done
+    echo "  Clientes con salida: $online/${#clients[@]}"
+    if [ "$online" -ne "${#clients[@]}" ]; then
+      echo "  AVISO: hay clientes sin salida. Revisa el log de catsplash."
+    fi
     echo "--------------------------------------------------------"
     echo "Repite 'up -n' con distinto N (10, 25, 50, 100...) y vuelve a"
     echo "correr 'run' para construir una curva de latencia vs concurrencia."

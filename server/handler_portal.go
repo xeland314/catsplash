@@ -13,12 +13,14 @@ func (s *Server) handlePortal(w http.ResponseWriter, r *http.Request) {
 	} else {
 		nonce = generateNonce()
 		// Set nonce in cookie for validation
+		// Not Secure: the portal is served over plain HTTP, so browsers would
+		// discard a Secure cookie and nobody could accept the terms.
+		// #nosec G124 -- HTTP-only portal, see above
 		http.SetCookie(w, &http.Cookie{
 			Name:     "catsplash_nonce",
 			Value:    nonce,
 			Path:     "/",
 			HttpOnly: true,
-			Secure:   true,
 			SameSite: http.SameSiteLaxMode,
 		})
 	}
