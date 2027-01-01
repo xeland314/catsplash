@@ -11,6 +11,6 @@ func (s *Server) logMiddleware(next http.Handler) http.Handler {
 		start := time.Now()
 		next.ServeHTTP(w, r)
 		// #nosec G706
-		log.Printf("%s %s %s %v", r.RemoteAddr, r.Method, r.URL.Path, time.Since(start)) // lopdp:ignore — standard access log, no anonymization needed
+		log.Printf("%s %s %s %v", maskIP(getIPFromRemoteAddr(r.RemoteAddr)), r.Method, r.URL.Path, time.Since(start))
 	})
 }
